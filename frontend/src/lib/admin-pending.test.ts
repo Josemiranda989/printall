@@ -21,15 +21,9 @@ function mkItem(overrides: Partial<PendingPayment>): PendingPayment {
 }
 
 describe("summarizePending", () => {
-  it("cuenta orders y sales por separado", () => {
-    const t = summarizePending([
-      mkItem({ type: "order" }),
-      mkItem({ type: "order" }),
-      mkItem({ type: "sale" }),
-    ]);
+  it("cuenta total de items", () => {
+    const t = summarizePending([mkItem({}), mkItem({}), mkItem({})]);
     expect(t.count).toBe(3);
-    expect(t.count_orders).toBe(2);
-    expect(t.count_sales).toBe(1);
   });
 
   it("suma saldos", () => {
@@ -65,8 +59,6 @@ describe("summarizePending", () => {
     expect(t).toEqual({
       count: 0,
       total_saldo: 0,
-      count_orders: 0,
-      count_sales: 0,
       count_overdue_7d: 0,
       count_no_whatsapp: 0,
     });
