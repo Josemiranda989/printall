@@ -106,11 +106,46 @@ export function buildOrdersFilter(filters: OrdersListFilters): string {
   // Por default ocultamos los finalizados (entregados Y pagados). El usuario
   // los hace aparecer marcando el toggle "Mostrar finalizados".
   // Paréntesis críticos para que el OR no se mezcle con los && previos.
+  // NOTA: este builder NO excluye delivered+!paid — esos viven en su propia
+  // tabla en /admin/pedidos pero deben seguir apareciendo en el kanban y en
+  // cualquier otro consumidor del builder. El listado de /admin/pedidos
+  // aplica esa exclusión manualmente.
   if (!filters.show_finalized) {
     parts.push(`(status != "delivered" || is_paid != true)`);
   }
 
   return parts.join(" && ");
+}
+
+/**
+ * Agrega al filtro del listado principal de /admin/pedidos la exclusión de
+ * los pedidos "terminados sin cobrar" (completed o delivered, sin pagar).
+ * Esos viven en una tabla separada abajo y NO deben duplicarse en la principal.
+ */
+export function excludeUnpaidFinished(base: string): string {
+  // "No es completed-sin-pagar Y no es delivered-sin-pagar"
+  // ≡ "is_paid = true OR (status != completed AND status != delivered)"
+  const cond = `(is_paid = true || (status != "completed" && status != "delivered"))`;
+  return base ? `(${base}) && ${cond}` : cond;
+}
+
+/**
+ * Filtro para la tabla "Terminados sin cobrar". Reusa los filtros generales
+ * (cliente, material, color, prioridad, búsqueda, fechas) pero ignora `status`
+ * y `paid` porque la propia tabla los fija (status ∈ {completed, delivered},
+ * is_paid=false). Si el usuario aplicó manualmente status o paid, el caller
+ * debería ocultar la tabla — esos filtros entrarían en conflicto.
+ */
+export function buildUnpaidFinishedFilter(filters: OrdersListFilters): string {
+  const cleaned: OrdersListFilters = {
+    ...filters,
+    status: undefined,
+    paid: undefined,
+    show_finalized: true, // evita que el builder agregue su exclusión de finalizados
+  };
+  const base = buildOrdersFilter(cleaned);
+  const required = `(status = "completed" || status = "delivered") && is_paid = false`;
+  return base ? `(${base}) && ${required}` : required;
 }
 
 export function parseSearchParams(searchParams: URLSearchParams): OrdersListFilters {

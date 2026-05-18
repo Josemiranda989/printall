@@ -1,0 +1,201 @@
+---
+import MaterialColorChip from "./MaterialColorChip.astro";
+import OrderProgressBar from "./OrderProgressBar.astro";
+import {
+  ORDER_STATUS_COLORS,
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_VALUES,
+  PRIORITY_COLORS,
+  PRIORITY_LABELS,
+  PRIORITY_VALUES,
+  orderTotalAmount,
+  type Order,
+} from "../../lib/types";
+
+interface Props {
+  order: Order;
+}
+
+const { order: o } = Astro.props;
+
+const today = new Date();
+today.setHours(0, 0, 0, 0);
+
+function fmtShortDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}`;
+}
+function fmtFullDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+function isOverdue(): boolean {
+  if (!o.delivery_date) return false;
+  const d = new Date(o.delivery_date);
+  if (isNaN(d.getTime())) return false;
+  return (
+    d < today &&
+    o.status !== "completed" &&
+    o.status !== "delivered" &&
+    o.status !== "cancelled"
+  );
+}
+function fmtArs(n: number): string {
+  return "$" + Math.round(n).toLocaleString("es-AR");
+}
+
+const overdue = isOverdue();
+const total = orderTotalAmount(o);
+const balance = Math.max(0, total - (o.paid_amount ?? 0));
+---
+
+<tr
+  class="border-b border-brand/10 hover:bg-surface/50 transition-colors cursor-pointer"
+  data-row-href={`/admin/pedidos/${o.id}`}
+>
+  <td class="px-2 py-3 align-top w-8">
+    <input
+      type="checkbox"
+      class="bulk-select-row w-4 h-4 accent-accent cursor-pointer"
+      data-order-id={o.id}
+      aria-label={`Seleccionar pedido ${o.order_number || o.id}`}
+      onclick="event.stopPropagation()"
+    />
+  </td>
+  <td class="px-2 sm:px-3 py-3">
+    <div class="font-medium break-words">{o.project_name}</div>
+    <div class="text-xs text-gray-400 font-mono mt-0.5">
+      {o.order_number || o.id.slice(-6)}
+    </div>
+    <div class="md:hidden text-xs text-gray-500 mt-0.5 break-words">{o.customer_name}</div>
+    <div class="sm:hidden text-xs text-gray-500 mt-0.5">
+      {overdue && <span class="text-red-600 font-medium">⚠ </span>}
+      {o.delivery_date ? `Entrega ${fmtShortDate(o.delivery_date)}` : ""}
+    </div>
+  </td>
+  <td class="px-3 py-3 hidden md:table-cell text-gray-700">
+    {o.customer_name}
+  </td>
+  <td class="px-3 py-3 hidden lg:table-cell">
+    <MaterialColorChip material={o.material} color={o.color} />
+  </td>
+  <td class="px-3 py-3 hidden md:table-cell w-32">
+    <OrderProgressBar
+      done={o.units_done}
+      total={o.units_ordered}
+      compact
+      overdue={overdue}
+    />
+    <div class="flex items-center gap-1 mt-1 text-xs font-mono text-gray-500">
+      <input
+        type="number"
+        class="progress-inline-input w-10 border border-brand/30 rounded px-1 py-0.5 text-right text-xs font-mono focus:outline-none focus:border-brand"
+        value={o.units_done}
+        min="0"
+        max={o.units_ordered}
+        step="1"
+        data-order-id={o.id}
+        data-units-ordered={o.units_ordered}
+        data-original-done={o.units_done}
+        aria-label="Editar avance"
+      />
+      <span>/{o.units_ordered}</span>
+    </div>
+  </td>
+  <td class="px-2 sm:px-3 py-3 text-right whitespace-nowrap">
+    <div class="font-mono text-sm font-medium">{fmtArs(total)}</div>
+    {balance > 0 && total > 0 && (
+      <div class="text-xs text-amber-700 font-mono mt-0.5 font-medium">
+        Saldo: {fmtArs(balance)}
+      </div>
+    )}
+    {o.units_ordered > 1 && balance <= 0 && (
+      <div class="text-xs text-gray-400 font-mono mt-0.5 hidden sm:block">
+        {o.units_ordered} × {fmtArs(o.unit_price)}
+      </div>
+    )}
+  </td>
+  <td class="px-2 sm:px-3 py-3 text-center align-top">
+    <input
+      type="checkbox"
+      class="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-600 cursor-pointer"
+      checked={o.is_paid}
+      data-paid-toggle
+      data-order-id={o.id}
+      aria-label="Marcar como pagado"
+    />
+    {!o.is_paid && total > 0 && (
+      <div class="flex items-center justify-center gap-0.5 mt-1 text-xs">
+        <span class="text-gray-400">$</span>
+        <input
+          type="number"
+          class="paid-inline-input w-16 border border-brand/30 rounded px-1 py-0.5 text-right text-xs font-mono focus:outline-none focus:border-brand"
+          value={o.paid_amount ?? 0}
+          min="0"
+          max={total}
+          step="0.01"
+          data-order-id={o.id}
+          data-total={total}
+          data-original-paid={o.paid_amount ?? 0}
+          aria-label="Editar monto pagado"
+          title={`Pagado de $${Math.round(total).toLocaleString("es-AR")}`}
+        />
+      </div>
+    )}
+  </td>
+  <td class="px-3 py-3 hidden sm:table-cell">
+    <select
+      class={`priority-inline-select text-xs px-2 py-0.5 rounded font-medium cursor-pointer border-0 ${PRIORITY_COLORS[o.priority]}`}
+      data-order-id={o.id}
+      data-current={o.priority}
+      aria-label="Cambiar prioridad"
+    >
+      {PRIORITY_VALUES.map((p) => (
+        <option value={p} selected={p === o.priority}>
+          {PRIORITY_LABELS[p]}
+        </option>
+      ))}
+    </select>
+  </td>
+  <td class="px-2 sm:px-3 py-3">
+    <select
+      class={`status-inline-select text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border font-medium cursor-pointer max-w-[8rem] sm:max-w-none ${ORDER_STATUS_COLORS[o.status]}`}
+      data-order-id={o.id}
+      data-current={o.status}
+      aria-label="Cambiar estado"
+    >
+      {ORDER_STATUS_VALUES.map((s) => (
+        <option value={s} selected={s === o.status}>
+          {ORDER_STATUS_LABELS[s]}
+        </option>
+      ))}
+    </select>
+  </td>
+  <td class="px-3 py-3 hidden sm:table-cell whitespace-nowrap">
+    <span
+      class={`text-sm ${overdue ? "text-red-600 font-medium" : "text-gray-700"}`}
+      title={fmtFullDate(o.delivery_date)}
+    >
+      {overdue && "⚠ "}{fmtShortDate(o.delivery_date)}
+    </span>
+  </td>
+  <td class="px-2 sm:px-3 py-3 text-right">
+    <a
+      href={`/admin/pedidos/${o.id}`}
+      class="inline-block px-2 sm:px-3 py-1 border-2 border-brand rounded hover:bg-brand hover:text-white transition-colors text-xs font-medium whitespace-nowrap"
+      onclick="event.stopPropagation()"
+    >
+      Editar
+    </a>
+  </td>
+</tr>
