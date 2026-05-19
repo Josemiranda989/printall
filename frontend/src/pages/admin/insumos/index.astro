@@ -10,10 +10,12 @@ import {
 
 const pb = Astro.locals.adminPB!;
 
-// Toggle para mostrar/ocultar pagados (default: ocultos)
+// Toggle para mostrar/ocultar finalizados (default: ocultos)
+// Finalizado = pagado y entregado/cancelado. Los pagados aún reservados
+// se muestran siempre, para recordar avisarle al cliente que los retire.
 const showPaid = Astro.url.searchParams.get("mostrar_pagados") === "1";
 
-const pbFilter = showPaid ? "" : "is_paid = false";
+const pbFilter = showPaid ? "" : 'is_paid = false || status = "reservado"';
 
 const records = (await pb.collection("supply_sales").getFullList({
   filter: pbFilter || undefined,
@@ -22,11 +24,11 @@ const records = (await pb.collection("supply_sales").getFullList({
   batch: 200,
 })) as unknown as SupplySaleWithItem[];
 
-// Contar cuántos pagados están ocultos (para el badge del toggle)
+// Contar cuántos finalizados están ocultos (para el badge del toggle)
 let hiddenPaidCount = 0;
 if (!showPaid) {
   const countRes = await pb.collection("supply_sales").getList(1, 1, {
-    filter: "is_paid = true",
+    filter: 'is_paid = true && status != "reservado"',
     fields: "id",
   });
   hiddenPaidCount = countRes.totalItems;
@@ -76,7 +78,7 @@ function fmtDate(d: string): string {
         checked={showPaid}
         onchange={`window.location.href = this.checked ? '?mostrar_pagados=1' : '?'`}
       />
-      <span>Mostrar pagados</span>
+      <span>Mostrar finalizados</span>
       {hiddenPaidCount > 0 && !showPaid && (
         <span class="text-xs bg-accent/10 text-accent px-2 py-0.5 rounded-full font-mono">
           {hiddenPaidCount} ocultos
