@@ -1,0 +1,250 @@
+---
+/**
+ * Generador de badges 3D multi-capa para impresión multicolor.
+ *
+ * Página pública. El preview en vivo pega a /api/badge/preview (SVG) y la
+ * descarga a /api/badge/generate (.3mf o ZIP). Toda la geometría corre en el
+ * server (lib/badge), sin servicios externos.
+ */
+import Layout from "../layouts/BaseLayout.astro";
+
+const number =
+  "mt-1 block w-full border-2 border-brand rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent";
+---
+
+<Layout
+  title="Generador de Badges 3D"
+  description="Creá tu badge 3D multicolor para impresión: escribí un texto, ajustá capas y descargá el .3mf listo para OrcaSlicer o Bambu Studio."
+>
+  <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+    <div class="mb-6 sm:mb-8">
+      <h1 class="font-display text-3xl sm:text-4xl mb-2">Generador de Badges 3D</h1>
+      <p class="text-sm sm:text-base text-gray-600">
+        Escribí un texto, ajustá las capas y descargá el archivo
+        <strong>.3mf</strong> listo para imprimir en multicolor (OrcaSlicer / Bambu Studio).
+        Cada capa es un cuerpo separado para asignarle un filamento distinto.
+      </p>
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-[360px_1fr]">
+      <!-- ===================== Controles ===================== -->
+      <form
+        id="badge-form"
+        class="space-y-5 bg-white border-2 border-brand rounded-lg p-5 shadow-[4px_4px_0_var(--color-brand)] h-fit"
+      >
+        <label class="block">
+          <span class="text-sm font-medium">Texto *</span>
+          <input
+            type="text"
+            name="text"
+            required
+            maxlength="30"
+            value="MONO"
+            placeholder="Tu texto"
+            class={`${number} font-display uppercase tracking-wide`}
+          />
+          <p class="text-xs text-gray-500 mt-1">Hasta 30 caracteres. Se imprime en mayúsculas.</p>
+        </label>
+
+        <label class="block">
+          <span class="text-sm font-medium">Ancho del texto: <span data-out="widthMm">130</span> mm</span>
+          <input type="range" name="widthMm" min="20" max="400" step="1" value="130" class="mt-1 block w-full accent-accent" />
+        </label>
+
+        <fieldset class="space-y-3 border-t-2 border-brand/15 pt-3">
+          <legend class="font-display text-sm">Bordes (mm)</legend>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="block">
+              <span class="text-xs font-medium">Letra</span>
+              <input type="number" name="letterMm" min="0.1" max="10" step="0.1" value="1" class={number} />
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium">Blanco</span>
+              <input type="number" name="gapMm" min="0.1" max="10" step="0.1" value="2" class={number} />
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium">Exterior</span>
+              <input type="number" name="outerMm" min="0.1" max="10" step="0.1" value="2" class={number} />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="space-y-3 border-t-2 border-brand/15 pt-3">
+          <legend class="font-display text-sm">Alturas Z (mm) — z1 &lt; z2 &lt; z3</legend>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="block">
+              <span class="text-xs font-medium">z1 base</span>
+              <input type="number" name="z1Mm" min="0.1" max="5" step="0.1" value="0.6" class={number} />
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium">z2 blanco</span>
+              <input type="number" name="z2Mm" min="0.1" max="5" step="0.1" value="1.2" class={number} />
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium">z3 letra</span>
+              <input type="number" name="z3Mm" min="0.1" max="5" step="0.1" value="1.8" class={number} />
+            </label>
+          </div>
+        </fieldset>
+
+        <label class="block">
+          <span class="text-sm font-medium">Formato de descarga</span>
+          <select name="fmt" class={number}>
+            <option value="3mf">.3mf (recomendado, multicolor)</option>
+            <option value="stl">STL (3 archivos en ZIP)</option>
+            <option value="all">Todo (.3mf + STL)</option>
+          </select>
+        </label>
+
+        <div id="badge-error" class="hidden border-2 border-red-500 bg-red-50 text-red-800 px-3 py-2 rounded-md text-sm"></div>
+
+        <button
+          type="submit"
+          id="badge-download"
+          class="w-full px-6 py-2.5 bg-accent text-white rounded-md hover:bg-accent-hover transition-colors font-medium disabled:opacity-60"
+        >
+          Descargar
+        </button>
+      </form>
+
+      <!-- ===================== Preview ===================== -->
+      <div class="space-y-2">
+        <div
+          id="badge-preview"
+          class="aspect-[3/2] w-full bg-surface border-2 border-brand rounded-lg overflow-hidden grid place-items-center text-gray-400 text-sm"
+        >
+          Generando preview…
+        </div>
+        <p class="text-xs text-gray-500">
+          Vista previa de las 3 capas. La base (exterior) es una placa sólida; el hueco de
+          las letras sólo atraviesa las capas superiores.
+        </p>
+      </div>
+    </div>
+  </main>
+</Layout>
+
+<style is:global>
+  #badge-preview svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+</style>
+
+<script>
+  const form = document.getElementById("badge-form") as HTMLFormElement | null;
+  const previewBox = document.getElementById("badge-preview");
+  const errorBox = document.getElementById("badge-error");
+  const downloadBtn = document.getElementById("badge-download") as HTMLButtonElement | null;
+
+  // Sincroniza los <span data-out> con los ranges (ej: ancho en mm).
+  const outputs = document.querySelectorAll<HTMLElement>("[data-out]");
+  function syncOutputs() {
+    if (!form) return;
+    const fd = new FormData(form);
+    outputs.forEach((el) => {
+      const key = el.dataset.out;
+      if (key) el.textContent = String(fd.get(key) ?? "");
+    });
+  }
+
+  function collect() {
+    const fd = new FormData(form!);
+    return {
+      text: String(fd.get("text") ?? ""),
+      widthMm: Number(fd.get("widthMm")),
+      letterMm: Number(fd.get("letterMm")),
+      gapMm: Number(fd.get("gapMm")),
+      outerMm: Number(fd.get("outerMm")),
+      z1Mm: Number(fd.get("z1Mm")),
+      z2Mm: Number(fd.get("z2Mm")),
+      z3Mm: Number(fd.get("z3Mm")),
+      fmt: String(fd.get("fmt") ?? "3mf"),
+    };
+  }
+
+  function showError(msg: string) {
+    if (!errorBox) return;
+    errorBox.textContent = msg;
+    errorBox.classList.remove("hidden");
+  }
+  function clearError() {
+    errorBox?.classList.add("hidden");
+  }
+
+  let timer: ReturnType<typeof setTimeout>;
+  async function refreshPreview() {
+    if (!form || !previewBox) return;
+    const payload = collect();
+    if (!payload.text.trim()) {
+      previewBox.innerHTML = "Escribí un texto para ver el preview";
+      return;
+    }
+    try {
+      const res = await fetch("/api/badge/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const d = (await res.json()) as { error?: string };
+        showError(d.error || "No se pudo generar el preview.");
+        return;
+      }
+      previewBox.innerHTML = await res.text();
+      clearError();
+    } catch {
+      showError("Error de red al generar el preview.");
+    }
+  }
+
+  function schedule() {
+    syncOutputs();
+    clearTimeout(timer);
+    timer = setTimeout(refreshPreview, 300);
+  }
+
+  form?.addEventListener("input", schedule);
+
+  form?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    clearError();
+    if (!downloadBtn) return;
+    const label = downloadBtn.textContent;
+    downloadBtn.disabled = true;
+    downloadBtn.textContent = "Generando…";
+    try {
+      const res = await fetch("/api/badge/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collect()),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        showError(d.error || "No se pudo generar el badge.");
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") || "";
+      const filename = cd.match(/filename="(.+?)"/)?.[1] || "badge.3mf";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      showError("Error de red al generar el badge.");
+    } finally {
+      downloadBtn.disabled = false;
+      downloadBtn.textContent = label;
+    }
+  });
+
+  // Estado inicial.
+  syncOutputs();
+  refreshPreview();
+</script>
