@@ -364,12 +364,6 @@ export interface SupplySale {
   updated: string;
 }
 
-export interface SupplySaleWithItem extends SupplySale {
-  expand: {
-    item: MaterialPrice;
-  };
-}
-
 /**
  * Total de la venta. Usa el campo denormalizado `total` si está presente
  * (ventas con líneas); si no, cae al cálculo viejo (cantidad × precio) para

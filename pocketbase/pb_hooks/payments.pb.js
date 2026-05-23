@@ -76,9 +76,8 @@ onRecordAfterCreateSuccess((e) => {
 
       try {
         const sale = e.app.findRecordById("supply_sales", targetId);
-        const total =
-          (Number(sale.get("unit_price")) || 0) *
-          (Number(sale.get("quantity")) || 0);
+        // El total vive denormalizado en la cabecera (suma de supply_sale_items).
+        const total = Number(sale.get("total")) || 0;
         sale.set("is_paid", sum >= total && total > 0);
         e.app.save(sale);
       } catch (err) {
@@ -150,9 +149,8 @@ onRecordAfterUpdateSuccess((e) => {
       }
       try {
         const sale = e.app.findRecordById("supply_sales", targetId);
-        const total =
-          (Number(sale.get("unit_price")) || 0) *
-          (Number(sale.get("quantity")) || 0);
+        // El total vive denormalizado en la cabecera (suma de supply_sale_items).
+        const total = Number(sale.get("total")) || 0;
         sale.set("is_paid", sum >= total && total > 0);
         e.app.save(sale);
       } catch (err) {
@@ -227,9 +225,8 @@ onRecordAfterDeleteSuccess((e) => {
       }
       try {
         const sale = e.app.findRecordById("supply_sales", targetId);
-        const total =
-          (Number(sale.get("unit_price")) || 0) *
-          (Number(sale.get("quantity")) || 0);
+        // El total vive denormalizado en la cabecera (suma de supply_sale_items).
+        const total = Number(sale.get("total")) || 0;
         sale.set("is_paid", sum >= total && total > 0);
         e.app.save(sale);
       } catch (err) {

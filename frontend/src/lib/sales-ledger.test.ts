@@ -5,7 +5,7 @@ import {
   mergeSalesLedger,
   type SupplySaleLedgerInput,
 } from "./sales-ledger";
-import type { Order, SupplySaleWithItem } from "./types";
+import type { Order } from "./types";
 
 function makeOrder(over: Partial<Order> = {}): Order {
   return {
@@ -33,8 +33,8 @@ function makeOrder(over: Partial<Order> = {}): Order {
 }
 
 function makeSupplySale(
-  over: Partial<SupplySaleWithItem> = {},
-): SupplySaleWithItem {
+  over: Partial<SupplySaleLedgerInput> = {},
+): SupplySaleLedgerInput {
   return {
     id: "sup_1",
     customer_name: "Ana López",
@@ -96,7 +96,6 @@ describe("mapSupplySaleToLedgerEntry", () => {
 
   it("usa un placeholder si el insumo fue eliminado (sin expand)", () => {
     const sale = makeSupplySale();
-    // @ts-expect-error — simulamos un expand ausente (insumo borrado)
     sale.expand = undefined;
     const entry = mapSupplySaleToLedgerEntry(sale);
     expect(entry.concepto).toBe("(insumo eliminado)");
