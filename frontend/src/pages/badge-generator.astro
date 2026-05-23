@@ -10,6 +10,8 @@ import Layout from "../layouts/BaseLayout.astro";
 
 const number =
   "mt-1 block w-full border-2 border-brand rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent";
+const presetBtn =
+  "px-3 py-1.5 text-xs font-medium border-2 border-brand rounded-full hover:bg-brand hover:text-white transition-colors";
 ---
 
 <Layout
@@ -17,13 +19,21 @@ const number =
   description="Creá tu badge 3D multicolor para impresión: escribí un texto, ajustá capas y descargá el .3mf listo para OrcaSlicer o Bambu Studio."
 >
   <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
-    <div class="mb-6 sm:mb-8">
+    <div class="mb-5 sm:mb-6">
       <h1 class="font-display text-3xl sm:text-4xl mb-2">Generador de Badges 3D</h1>
       <p class="text-sm sm:text-base text-gray-600">
         Escribí un texto, ajustá las capas y descargá el archivo
         <strong>.3mf</strong> listo para imprimir en multicolor (OrcaSlicer / Bambu Studio).
         Cada capa es un cuerpo separado para asignarle un filamento distinto.
       </p>
+    </div>
+
+    <!-- Plantillas rápidas -->
+    <div class="flex flex-wrap items-center gap-2 mb-5">
+      <span class="text-xs font-medium text-gray-500">Plantillas:</span>
+      <button type="button" data-preset="estandar" class={presetBtn}>Estándar</button>
+      <button type="button" data-preset="llavero" class={presetBtn}>Llavero</button>
+      <button type="button" data-preset="cartel" class={presetBtn}>Cartel</button>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-[360px_1fr]">
@@ -96,27 +106,35 @@ const number =
           </select>
         </label>
 
-        <div id="badge-error" class="hidden border-2 border-red-500 bg-red-50 text-red-800 px-3 py-2 rounded-md text-sm"></div>
+        <div id="badge-error" role="alert" class="hidden border-2 border-red-500 bg-red-50 text-red-800 px-3 py-2 rounded-md text-sm"></div>
 
         <button
           type="submit"
           id="badge-download"
-          class="w-full px-6 py-2.5 bg-accent text-white rounded-md hover:bg-accent-hover transition-colors font-medium disabled:opacity-60"
+          class="w-full px-6 py-2.5 bg-accent text-white rounded-md hover:bg-accent-hover transition-colors font-medium disabled:opacity-60 disabled:cursor-not-allowed"
         >
           Descargar
         </button>
       </form>
 
-      <!-- ===================== Preview ===================== -->
-      <div class="space-y-2">
-        <div
-          id="badge-preview"
-          class="aspect-[3/2] w-full bg-surface border-2 border-brand rounded-lg overflow-hidden grid place-items-center text-gray-400 text-sm"
-        >
-          Generando preview…
+      <!-- ===================== Preview (arriba en mobile) ===================== -->
+      <div class="space-y-2 order-first lg:order-none">
+        <div class="relative">
+          <div
+            id="badge-preview"
+            class="aspect-[3/2] w-full bg-surface border-2 border-brand rounded-lg overflow-hidden grid place-items-center text-gray-400 text-sm"
+          >
+            Generando preview…
+          </div>
+          <span
+            id="badge-loading"
+            class="hidden absolute top-2 right-2 text-[11px] bg-brand/80 text-white px-2 py-0.5 rounded-full"
+          >
+            actualizando…
+          </span>
         </div>
         <p class="text-xs text-gray-500">
-          Vista previa de las 3 capas. La base (exterior) es una placa sólida; el hueco de
+          Vista superior de las 3 capas. La base (exterior) es una placa sólida; el hueco de
           las letras sólo atraviesa las capas superiores.
         </p>
       </div>
@@ -135,10 +153,17 @@ const number =
 <script>
   const form = document.getElementById("badge-form") as HTMLFormElement | null;
   const previewBox = document.getElementById("badge-preview");
+  const loadingTag = document.getElementById("badge-loading");
   const errorBox = document.getElementById("badge-error");
   const downloadBtn = document.getElementById("badge-download") as HTMLButtonElement | null;
 
-  // Sincroniza los <span data-out> con los ranges (ej: ancho en mm).
+  // Plantillas: cargan un set de parámetros. "llavero"/"cartel" no tocan el texto.
+  const PRESETS: Record<string, Record<string, number | string>> = {
+    estandar: { text: "MONO", widthMm: 130, letterMm: 1, gapMm: 2, outerMm: 2, z1Mm: 0.6, z2Mm: 1.2, z3Mm: 1.8 },
+    llavero: { widthMm: 60, letterMm: 0.8, gapMm: 1.2, outerMm: 1.2, z1Mm: 0.6, z2Mm: 1.2, z3Mm: 1.8 },
+    cartel: { widthMm: 200, letterMm: 1.5, gapMm: 3, outerMm: 3, z1Mm: 0.8, z2Mm: 1.6, z3Mm: 2.4 },
+  };
+
   const outputs = document.querySelectorAll<HTMLElement>("[data-out]");
   function syncOutputs() {
     if (!form) return;
@@ -173,6 +198,24 @@ const number =
     errorBox?.classList.add("hidden");
   }
 
+  // Validación en vivo: las alturas deben cumplir z1 < z2 < z3. Si no, marca el
+  // error y bloquea la descarga en el momento (no al final).
+  function validate(): boolean {
+    const v = collect();
+    if (!v.text.trim()) {
+      if (downloadBtn) downloadBtn.disabled = true;
+      return false;
+    }
+    if (!(v.z1Mm < v.z2Mm && v.z2Mm < v.z3Mm)) {
+      showError("Las alturas deben cumplir z1 < z2 < z3.");
+      if (downloadBtn) downloadBtn.disabled = true;
+      return false;
+    }
+    clearError();
+    if (downloadBtn) downloadBtn.disabled = false;
+    return true;
+  }
+
   let timer: ReturnType<typeof setTimeout>;
   async function refreshPreview() {
     if (!form || !previewBox) return;
@@ -181,6 +224,7 @@ const number =
       previewBox.innerHTML = "Escribí un texto para ver el preview";
       return;
     }
+    loadingTag?.classList.remove("hidden");
     try {
       const res = await fetch("/api/badge/preview", {
         method: "POST",
@@ -193,24 +237,42 @@ const number =
         return;
       }
       previewBox.innerHTML = await res.text();
-      clearError();
+      // No pisamos el error de validación de z si está activo.
+      validate();
     } catch {
       showError("Error de red al generar el preview.");
+    } finally {
+      loadingTag?.classList.add("hidden");
     }
   }
 
   function schedule() {
     syncOutputs();
+    validate();
     clearTimeout(timer);
     timer = setTimeout(refreshPreview, 300);
   }
+
+  function applyPreset(name: string | null) {
+    if (!name || !form) return;
+    const preset = PRESETS[name];
+    if (!preset) return;
+    for (const [key, value] of Object.entries(preset)) {
+      const el = form.elements.namedItem(key) as HTMLInputElement | null;
+      if (el) el.value = String(value);
+    }
+    schedule();
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((btn) =>
+    btn.addEventListener("click", () => applyPreset(btn.getAttribute("data-preset"))),
+  );
 
   form?.addEventListener("input", schedule);
 
   form?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    clearError();
-    if (!downloadBtn) return;
+    if (!validate() || !downloadBtn) return;
     const label = downloadBtn.textContent;
     downloadBtn.disabled = true;
     downloadBtn.textContent = "Generando…";
@@ -246,5 +308,6 @@ const number =
 
   // Estado inicial.
   syncOutputs();
+  validate();
   refreshPreview();
 </script>
