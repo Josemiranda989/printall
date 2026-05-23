@@ -363,11 +363,53 @@ export interface SupplySaleWithItem extends SupplySale {
   };
 }
 
-/** Total de la venta: cantidad × precio unitario. */
+/** Total de la venta (modelo viejo de 1 ítem): cantidad × precio unitario. */
 export function supplySaleTotal(
   s: Pick<SupplySale, "unit_price" | "quantity">,
 ): number {
   return (s.unit_price ?? 0) * (s.quantity ?? 0);
+}
+
+/** Una línea de una venta de insumos: un material con cantidad, precio y color. */
+export interface SupplySaleItem {
+  id: string;
+  /** Relación a `supply_sales` (la venta cabecera). */
+  sale: string;
+  /** Relación a `materials`. */
+  item: string;
+  quantity: number;
+  /** Foto del precio al momento de la venta. */
+  unit_price: number;
+  color?: string;
+  created: string;
+  updated: string;
+}
+
+/** Línea con el material expandido. */
+export interface SupplySaleItemWithMaterial extends SupplySaleItem {
+  expand: {
+    item: MaterialPrice;
+  };
+}
+
+/**
+ * Venta con sus líneas expandidas vía back-relation de PocketBase
+ * (`supply_sale_items_via_sale`).
+ */
+export interface SupplySaleWithLines extends SupplySale {
+  expand?: {
+    supply_sale_items_via_sale?: SupplySaleItemWithMaterial[];
+  };
+}
+
+/** Total de una venta multi-línea: suma de (cantidad × precio) por línea. */
+export function supplySaleLinesTotal(
+  lines: Pick<SupplySaleItem, "unit_price" | "quantity">[],
+): number {
+  return lines.reduce(
+    (acc, l) => acc + (l.unit_price ?? 0) * (l.quantity ?? 0),
+    0,
+  );
 }
 
 export const SUPPLY_SALE_STATUS_VALUES: readonly SupplySaleStatus[] = [
