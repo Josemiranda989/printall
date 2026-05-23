@@ -331,7 +331,7 @@ const initialLines: SupplySaleLineInput[] =
     grandTotalEl.textContent = fmt(sum);
   }
 
-  function addLine(data?: LineData) {
+  function addLine(data?: LineData, focusNew = false) {
     if (!container || !tpl) return;
     const frag = tpl.content.cloneNode(true) as DocumentFragment;
     const row = frag.querySelector<HTMLElement>(".line-row");
@@ -347,9 +347,18 @@ const initialLines: SupplySaleLineInput[] =
     }
     container.appendChild(frag);
     recalc();
+
+    // Al agregar manualmente: enfocar el insumo de la fila nueva, traerla a la
+    // vista y un flash breve para que se distinga de las que ya estaban.
+    if (focusNew && row) {
+      row.querySelector<HTMLSelectElement>(".line-item")?.focus();
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      row.classList.add("line-row-flash");
+      setTimeout(() => row.classList.remove("line-row-flash"), 1200);
+    }
   }
 
-  addBtn?.addEventListener("click", () => addLine());
+  addBtn?.addEventListener("click", () => addLine(undefined, true));
 
   container?.addEventListener("input", recalc);
 
@@ -404,3 +413,20 @@ const initialLines: SupplySaleLineInput[] =
   customerNameEl?.addEventListener("change", autofillWhatsAppFromName);
   customerNameEl?.addEventListener("blur", autofillWhatsAppFromName);
 </script>
+
+<style is:global>
+  @keyframes line-row-flash {
+    0% {
+      background-color: var(--color-accent-soft, #fff7ed);
+      box-shadow: 0 0 0 2px var(--color-accent, #ea580c);
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 2px transparent;
+    }
+  }
+  .line-row-flash {
+    animation: line-row-flash 1.2s ease-out;
+    border-radius: 0.375rem;
+  }
+</style>

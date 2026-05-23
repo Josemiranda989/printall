@@ -45,7 +45,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       .getList(1, MAX_PER_CATEGORY, {
         filter: `customer_name ~ "${safe}"`,
         sort: "-created",
-        fields: "id,customer_name,quantity,status",
+        fields: "id,customer_name,total,status",
       })
       .catch(() => ({ items: [] as Record<string, unknown>[] })),
     pb
@@ -78,7 +78,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       type: "sale" as const,
       id: String(s.id),
       title: String(s.customer_name ?? ""),
-      subtitle: `Insumo · cantidad ${s.quantity ?? "?"}`,
+      subtitle: `Insumo · $${Math.round(Number(s.total) || 0).toLocaleString("es-AR")}`,
       href: `/admin/insumos/${s.id}`,
     })),
     ...clients.items.map((c) => ({
