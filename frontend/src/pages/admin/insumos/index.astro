@@ -10,12 +10,13 @@ import {
 
 const pb = Astro.locals.adminPB!;
 
-// Toggle para mostrar/ocultar finalizados (default: ocultos)
-// Finalizado = pagado y entregado/cancelado. Los pagados aún reservados
-// se muestran siempre, para recordar avisarle al cliente que los retire.
+// Toggle para mostrar/ocultar finalizados (default: ocultos).
+// Finalizado = ENTREGADO Y pagado, igual que un pedido (la transacción cierra
+// solo con entregado+pagado). Todo lo demás sigue visible: reservados (falta
+// retiro), sin pagar (falta cobro) y cancelados — la transacción no cerró.
 const showPaid = Astro.url.searchParams.get("mostrar_pagados") === "1";
 
-const pbFilter = showPaid ? "" : 'is_paid = false || status = "reservado"';
+const pbFilter = showPaid ? "" : 'is_paid = false || status != "entregado"';
 
 const records = (await pb.collection("supply_sales").getFullList({
   filter: pbFilter || undefined,
@@ -28,7 +29,7 @@ const records = (await pb.collection("supply_sales").getFullList({
 let hiddenPaidCount = 0;
 if (!showPaid) {
   const countRes = await pb.collection("supply_sales").getList(1, 1, {
-    filter: 'is_paid = true && status != "reservado"',
+    filter: 'is_paid = true && status = "entregado"',
     fields: "id",
   });
   hiddenPaidCount = countRes.totalItems;
