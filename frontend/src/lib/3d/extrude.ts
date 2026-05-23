@@ -20,26 +20,35 @@ export { signedArea };
 
 const EPS = 1e-9;
 
-/** Quita el último punto si coincide con el primero (anillo cerrado explícito). */
-function dropClosing(ring: Ring): Ring {
-  if (ring.length > 1) {
-    const f = ring[0];
-    const l = ring[ring.length - 1];
-    if (Math.abs(f[0] - l[0]) < EPS && Math.abs(f[1] - l[1]) < EPS) {
-      return ring.slice(0, -1);
+/**
+ * Limpia un anillo: colapsa vértices consecutivos duplicados (que generan
+ * aristas de longitud cero y rompen el manifold, p.ej. en una cápsula donde
+ * dos arcos comparten extremo) y quita el punto de cierre redundante.
+ */
+function cleanRing(ring: Ring): Ring {
+  const out: Ring = [];
+  for (const pt of ring) {
+    const last = out[out.length - 1];
+    if (!last || Math.abs(pt[0] - last[0]) >= EPS || Math.abs(pt[1] - last[1]) >= EPS) {
+      out.push(pt);
     }
   }
-  return ring;
+  if (out.length > 1) {
+    const f = out[0];
+    const l = out[out.length - 1];
+    if (Math.abs(f[0] - l[0]) < EPS && Math.abs(f[1] - l[1]) < EPS) out.pop();
+  }
+  return out;
 }
 
 const EMPTY: Mesh = { vertices: [], faces: [] };
 
 /** Extruye un polígono (con huecos) entre zBot y zTop. */
 export function extrudePolygon(poly: Polygon, zBot: number, zTop: number): Mesh {
-  const outer = ensureWinding(dropClosing(poly.outer), true);
+  const outer = ensureWinding(cleanRing(poly.outer), true);
   if (outer.length < 3) return EMPTY;
   const holes = poly.holes
-    .map((h) => ensureWinding(dropClosing(h), false))
+    .map((h) => ensureWinding(cleanRing(h), false))
     .filter((h) => h.length >= 3);
 
   const rings = [outer, ...holes];

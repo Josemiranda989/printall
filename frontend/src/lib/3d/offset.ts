@@ -86,3 +86,25 @@ export function offsetMulti(mp: MultiPolygon, deltaMm: number): MultiPolygon {
   co.Execute(solution, deltaMm * SCALE);
   return pathsToMulti(solution);
 }
+
+/** Une (booleano OR) varios MultiPolygon en uno solo, resolviendo solapamientos. */
+export function unionMulti(parts: MultiPolygon[]): MultiPolygon {
+  const clipper = new ClipperLib.Clipper();
+  let added = false;
+  for (const mp of parts) {
+    const paths = multiToPaths(mp);
+    if (paths.length) {
+      clipper.AddPaths(paths, ClipperLib.PolyType.ptSubject, true);
+      added = true;
+    }
+  }
+  if (!added) return [];
+  const solution: IntPath[] = [];
+  clipper.Execute(
+    ClipperLib.ClipType.ctUnion,
+    solution,
+    ClipperLib.PolyFillType.pftNonZero,
+    ClipperLib.PolyFillType.pftNonZero,
+  );
+  return pathsToMulti(solution);
+}
