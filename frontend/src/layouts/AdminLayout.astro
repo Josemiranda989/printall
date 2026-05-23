@@ -11,6 +11,40 @@ export interface Props {
 }
 const { title } = Astro.props;
 const admin = Astro.locals.admin;
+
+const currentPath = Astro.url.pathname;
+
+// Secciones del nav admin. Una sola fuente para desktop (dropdowns) y mobile
+// (lista agrupada). Agregar items acá los suma en ambos sin tocar el markup.
+const sections = [
+  {
+    label: "Ventas",
+    links: [
+      { href: "/admin/pedidos", label: "Pedidos" },
+      { href: "/admin/insumos", label: "Insumos" },
+      { href: "/admin/cobranzas", label: "Cobranzas" },
+      { href: "/admin/cotizaciones", label: "Cotizaciones" },
+      { href: "/admin/clientes", label: "Clientes" },
+      { href: "/admin/mensajes", label: "Mensajes" },
+    ],
+  },
+  {
+    label: "Catálogo",
+    links: [
+      { href: "/admin/productos", label: "Productos" },
+      { href: "/admin/categorias", label: "Categorías" },
+      { href: "/admin/materiales", label: "Materiales" },
+    ],
+  },
+  {
+    label: "Utilidades",
+    links: [{ href: "/admin/calculadora", label: "Calculadora" }],
+  },
+];
+
+const isLinkActive = (href: string) => currentPath.startsWith(href);
+const isSectionActive = (links: { href: string }[]) =>
+  links.some((l) => isLinkActive(l.href));
 ---
 
 <!doctype html>
@@ -32,30 +66,64 @@ const admin = Astro.locals.admin;
           </a>
 
           <!-- Desktop nav -->
-          <nav class="hidden lg:flex items-center gap-4 text-sm">
-            <a href="/admin" class="hover:text-accent transition-colors">Dashboard</a>
-            <span class="text-gray-400">|</span>
-            <span class="text-xs text-gray-500 uppercase tracking-wider font-semibold">Ventas</span>
-            <a href="/admin/pedidos" class="hover:text-accent transition-colors font-semibold">Pedidos</a>
-            <a href="/admin/insumos" class="hover:text-accent transition-colors font-semibold">Insumos</a>
-            <a href="/admin/cobranzas" class="hover:text-accent transition-colors font-semibold">Cobranzas</a>
-            <a href="/admin/cotizaciones" class="hover:text-accent transition-colors font-semibold">Cotizaciones</a>
-            <a href="/admin/clientes" class="hover:text-accent transition-colors font-semibold">Clientes</a>
-            <a href="/admin/mensajes" class="hover:text-accent transition-colors font-semibold">Mensajes</a>
-            <span class="text-gray-400">|</span>
-            <span class="text-xs text-gray-500 uppercase tracking-wider">Catálogo</span>
-            <a href="/admin/productos" class="hover:text-accent transition-colors">Productos</a>
-            <a href="/admin/categorias" class="hover:text-accent transition-colors">Categorías</a>
-            <a href="/admin/materiales" class="hover:text-accent transition-colors">Materiales</a>
-            <span class="text-gray-400">|</span>
-            <span class="text-xs text-gray-500 uppercase tracking-wider">Utilidades</span>
-            <a href="/admin/calculadora" class="hover:text-accent transition-colors">Calculadora</a>
-            <span class="text-gray-400">|</span>
-            <span class="text-gray-600">{admin.email}</span>
+          <nav class="hidden lg:flex items-center gap-1 text-sm">
+            <a
+              href="/admin"
+              class={`px-3 py-2 rounded-md transition-colors ${
+                currentPath === "/admin" ? "text-accent font-semibold" : "hover:text-accent"
+              }`}
+            >
+              Dashboard
+            </a>
+
+            {
+              sections.map((section) => (
+                <div class="relative group">
+                  <button
+                    type="button"
+                    class={`inline-flex items-center gap-1 px-3 py-2 rounded-md transition-colors group-hover:bg-surface ${
+                      isSectionActive(section.links)
+                        ? "text-accent font-semibold"
+                        : "hover:text-accent"
+                    }`}
+                    aria-haspopup="true"
+                  >
+                    {section.label}
+                    <svg
+                      class="w-3.5 h-3.5 transition-transform group-hover:rotate-180"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                  {/* pt-2 hace de "puente" para no perder el hover al bajar al panel */}
+                  <div class="absolute left-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-50">
+                    <div class="bg-white border-2 border-brand rounded-md shadow-lg py-1 min-w-[180px]">
+                      {section.links.map((link) => (
+                        <a
+                          href={link.href}
+                          class={`block px-4 py-2 transition-colors hover:bg-surface ${
+                            isLinkActive(link.href) ? "text-accent font-semibold" : ""
+                          }`}
+                        >
+                          {link.label}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))
+            }
+
+            <span class="text-gray-300 mx-1">|</span>
+            <span class="text-gray-600 text-xs max-w-[160px] truncate" title={admin.email}>{admin.email}</span>
             <form method="POST" action="/admin/logout">
               <button
                 type="submit"
-                class="px-3 py-1.5 border-2 border-brand rounded-md hover:bg-brand hover:text-white transition-colors text-sm font-medium"
+                class="ml-1 px-3 py-1.5 border-2 border-brand rounded-md hover:bg-brand hover:text-white transition-colors text-sm font-medium"
               >
                 Salir
               </button>
@@ -82,27 +150,36 @@ const admin = Astro.locals.admin;
           id="admin-nav-mobile"
           class="hidden lg:hidden border-t-2 border-brand bg-white"
         >
-          <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-2 text-sm">
-            <a href="/admin" class="py-2 px-2 rounded hover:bg-surface transition-colors font-medium">Dashboard</a>
-            <div class="border-t border-brand/10 pt-2 mt-1">
-              <span class="text-[11px] text-gray-500 uppercase tracking-wider font-semibold px-2">Ventas</span>
-            </div>
-            <a href="/admin/pedidos" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Pedidos</a>
-            <a href="/admin/insumos" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Insumos</a>
-            <a href="/admin/cobranzas" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Cobranzas</a>
-            <a href="/admin/cotizaciones" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Cotizaciones</a>
-            <a href="/admin/clientes" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Clientes</a>
-            <a href="/admin/mensajes" class="py-2 px-2 rounded hover:bg-surface transition-colors font-semibold">Mensajes</a>
-            <div class="border-t border-brand/10 pt-2 mt-1">
-              <span class="text-[11px] text-gray-500 uppercase tracking-wider px-2">Catálogo</span>
-            </div>
-            <a href="/admin/productos" class="py-2 px-2 rounded hover:bg-surface transition-colors font-medium">Productos</a>
-            <a href="/admin/categorias" class="py-2 px-2 rounded hover:bg-surface transition-colors font-medium">Categorías</a>
-            <a href="/admin/materiales" class="py-2 px-2 rounded hover:bg-surface transition-colors font-medium">Materiales</a>
-            <div class="border-t border-brand/10 pt-2 mt-1">
-              <span class="text-[11px] text-gray-500 uppercase tracking-wider px-2">Utilidades</span>
-            </div>
-            <a href="/admin/calculadora" class="py-2 px-2 rounded hover:bg-surface transition-colors font-medium">Calculadora</a>
+          <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-1 text-sm">
+            <a
+              href="/admin"
+              class={`py-2 px-2 rounded hover:bg-surface transition-colors font-medium ${
+                currentPath === "/admin" ? "text-accent" : ""
+              }`}
+            >
+              Dashboard
+            </a>
+            {
+              sections.map((section) => (
+                <>
+                  <div class="border-t border-brand/10 pt-2 mt-1">
+                    <span class="text-[11px] text-gray-500 uppercase tracking-wider font-semibold px-2">
+                      {section.label}
+                    </span>
+                  </div>
+                  {section.links.map((link) => (
+                    <a
+                      href={link.href}
+                      class={`py-2 px-2 rounded hover:bg-surface transition-colors font-medium ${
+                        isLinkActive(link.href) ? "text-accent" : ""
+                      }`}
+                    >
+                      {link.label}
+                    </a>
+                  ))}
+                </>
+              ))
+            }
             <div class="border-t border-brand/20 pt-2 mt-1 flex items-center justify-between gap-3">
               <span class="text-gray-600 text-xs truncate">{admin.email}</span>
               <form method="POST" action="/admin/logout">
