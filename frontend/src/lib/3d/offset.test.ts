@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { offsetMulti } from "./offset";
-import { signedArea } from "./extrude";
+import { signedArea } from "./geom";
 import type { MultiPolygon, Ring } from "./types";
 
 function bbox(ring: Ring) {

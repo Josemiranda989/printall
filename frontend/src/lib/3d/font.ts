@@ -1,5 +1,5 @@
 /**
- * Carga de la fuente del badge con cache en memoria.
+ * Carga la fuente por defecto de los generadores (Archivo Black), con cache.
  *
  * Usa la misma estrategia que los endpoints OG del proyecto (createRequire +
  * readFile sobre el .woff de @fontsource): funciona igual en Windows y Linux,
@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 
 let cache: Font | null = null;
 
-export async function loadBadgeFont(): Promise<Font> {
+export async function loadDefaultFont(): Promise<Font> {
   if (cache) return cache;
   const fontPath = require.resolve(
     "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff",

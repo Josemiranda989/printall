@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
 import { zipSync } from "fflate";
-import { loadBadgeFont } from "../../../lib/badge/font";
+import { loadDefaultFont } from "../../../lib/3d/font";
 import { parseBadgeParams } from "../../../lib/badge/params";
 import { buildBadgeLayers } from "../../../lib/badge/pipeline";
-import { meshesTo3mf, type NamedMesh } from "../../../lib/badge/threemf";
-import { meshToStlBinary } from "../../../lib/badge/stl";
+import { meshesTo3mf, type NamedMesh } from "../../../lib/3d/threemf";
+import { meshToStlBinary } from "../../../lib/3d/stl";
 
 /**
  * POST /api/badge/generate (público, con rate-limit)
@@ -68,7 +68,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!parsed.ok) return jsonError(400, parsed.error);
 
   try {
-    const font = await loadBadgeFont();
+    const font = await loadDefaultFont();
     const layers = buildBadgeLayers(font, parsed.params);
     const parts: NamedMesh[] = [
       { mesh: layers.outer, name: "negro_exterior" },

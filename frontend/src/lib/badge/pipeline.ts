@@ -15,9 +15,9 @@
 
 import type { Font } from "opentype.js";
 import type { BadgeLayers, BadgeParams, MultiPolygon } from "./types";
-import { textToMultiPolygon } from "./glyphs";
-import { offsetMulti } from "./offset";
-import { extrudeMulti } from "./extrude";
+import { textToMultiPolygon } from "../3d/glyphs";
+import { offsetMulti } from "../3d/offset";
+import { extrudeMulti } from "../3d/extrude";
 
 /** Los 3 contornos 2D del badge (anidados: outer ⊃ white ⊃ letter). */
 export interface BadgePolygons {

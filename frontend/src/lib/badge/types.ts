@@ -1,34 +1,10 @@
 /**
- * Modelo de dominio del Badge Generator.
- *
- * Todo el pipeline trabaja en milímetros y con el eje Y hacia arriba (espacio
- * 3D de impresión). Los glifos vienen de opentype.js con Y hacia abajo, así que
- * la inversión se hace una sola vez en glyphs.ts.
+ * Tipos específicos del Badge Generator. La geometría genérica (Vec2, Mesh,
+ * MultiPolygon, etc.) vive en lib/3d y se re-exporta acá por conveniencia para
+ * que los módulos del badge sigan importando todo desde "./types".
  */
 
-/** Punto 2D en mm (plano XY del badge). */
-export type Vec2 = [number, number];
-
-/** Punto 3D en mm. */
-export type Vec3 = [number, number, number];
-
-/** Anillo de un polígono: lista de puntos. El cierre es implícito. */
-export type Ring = Vec2[];
-
-/** Polígono con contorno exterior y cero o más huecos (ej: la "O", la "A"). */
-export interface Polygon {
-  outer: Ring;
-  holes: Ring[];
-}
-
-/** Conjunto de polígonos (ej: las letras "MONO" → varios polígonos). */
-export type MultiPolygon = Polygon[];
-
-/** Malla triangular indexada. faces referencia índices dentro de vertices. */
-export interface Mesh {
-  vertices: Vec3[];
-  faces: [number, number, number][];
-}
+export type { Vec2, Vec3, Ring, Polygon, MultiPolygon, Mesh } from "../3d/types";
 
 /**
  * Parámetros de un badge. Los offsets se aplican desde el glifo hacia afuera:
@@ -59,11 +35,11 @@ export interface BadgeParams {
 /** Las 3 capas del badge ya extruidas, listas para exportar. */
 export interface BadgeLayers {
   /** Negro exterior (z 0 → z1). */
-  outer: Mesh;
+  outer: import("../3d/types").Mesh;
   /** Borde blanco (z z1 → z2). */
-  white: Mesh;
+  white: import("../3d/types").Mesh;
   /** Letras (z z2 → z3). */
-  letter: Mesh;
+  letter: import("../3d/types").Mesh;
 }
 
 /** Valores por defecto, alineados con el BadgeParams del briefing original. */

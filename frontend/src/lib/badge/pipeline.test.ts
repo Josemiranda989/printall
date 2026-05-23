@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Font } from "opentype.js";
-import { parseFont } from "./glyphs";
+import { parseFont } from "../3d/glyphs";
 import { buildBadgePolygons, buildBadgeLayers } from "./pipeline";
 import { badgeToSvg } from "./svg";
-import { signedArea } from "./geom";
+import { signedArea } from "../3d/geom";
 import { DEFAULT_PARAMS, type MultiPolygon } from "./types";
 
 const require = createRequire(import.meta.url);

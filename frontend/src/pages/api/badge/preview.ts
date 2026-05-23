@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { loadBadgeFont } from "../../../lib/badge/font";
+import { loadDefaultFont } from "../../../lib/3d/font";
 import { parseBadgeParams } from "../../../lib/badge/params";
 import { buildBadgePolygons } from "../../../lib/badge/pipeline";
 import { badgeToSvg } from "../../../lib/badge/svg";
@@ -31,7 +31,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!parsed.ok) return jsonError(400, parsed.error);
 
   try {
-    const font = await loadBadgeFont();
+    const font = await loadDefaultFont();
     const poly = buildBadgePolygons(font, parsed.params);
     const svg = badgeToSvg(poly);
     return new Response(svg, {
