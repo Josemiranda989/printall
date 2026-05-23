@@ -3,6 +3,7 @@ import {
   mapOrderToLedgerEntry,
   mapSupplySaleToLedgerEntry,
   mergeSalesLedger,
+  type SupplySaleLedgerInput,
 } from "./sales-ledger";
 import type { Order, SupplySaleWithItem } from "./types";
 
@@ -99,6 +100,44 @@ describe("mapSupplySaleToLedgerEntry", () => {
     sale.expand = undefined;
     const entry = mapSupplySaleToLedgerEntry(sale);
     expect(entry.concepto).toBe("(insumo eliminado)");
+  });
+
+  it("arma el concepto desde las líneas en ventas multi-ítem y usa el total denormalizado", () => {
+    const mat = (id: string, name: string) => ({
+      id,
+      name,
+      kind: "filament" as const,
+      cost_price: 0,
+      sell_price: 0,
+      active: true,
+      created: "",
+      updated: "",
+    });
+    const sale: SupplySaleLedgerInput = {
+      id: "sup_multi",
+      customer_name: "Cliente Multi",
+      customer_whatsapp: "",
+      item: "",
+      quantity: 0,
+      unit_price: 0,
+      total: 5000,
+      status: "reservado",
+      is_paid: false,
+      sale_date: "2026-05-23",
+      delivery_date: "",
+      notes: "",
+      created: "",
+      updated: "",
+      expand: {
+        supply_sale_items_via_sale: [
+          { id: "l1", sale: "sup_multi", item: "m1", quantity: 1, unit_price: 2000, color: "", created: "", updated: "", expand: { item: mat("m1", "Vaso") } },
+          { id: "l2", sale: "sup_multi", item: "m2", quantity: 1, unit_price: 3000, color: "", created: "", updated: "", expand: { item: mat("m2", "PLA") } },
+        ],
+      },
+    };
+    const entry = mapSupplySaleToLedgerEntry(sale);
+    expect(entry.concepto).toBe("2 ítems");
+    expect(entry.total).toBe(5000);
   });
 });
 

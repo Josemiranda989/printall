@@ -2,8 +2,9 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import SupplySaleForm from "../../../components/admin/SupplySaleForm.astro";
 import {
-  extractSupplySaleFromForm,
-  type SupplySaleFormData,
+  extractSupplySaleMultiFromForm,
+  type SupplySaleHeaderInput,
+  type SupplySaleLineInput,
 } from "../../../lib/admin-supply-sales";
 import WhatsAppTemplateMenu from "../../../components/admin/WhatsAppTemplateMenu.astro";
 import PaymentsSection from "../../../components/admin/PaymentsSection.astro";
@@ -11,19 +12,31 @@ import { fetchClientsForAutocomplete } from "../../../lib/admin-clients";
 import { fetchTemplatesFor, getSaleContext } from "../../../lib/admin-templates";
 import { fetchPaymentsForTarget } from "../../../lib/admin-payments";
 import { mapPBErrorToFieldErrors } from "../../../lib/admin-errors";
-import { supplySaleTotal, type MaterialPrice, type SupplySale } from "../../../lib/types";
+import {
+  supplySaleTotal,
+  supplySaleLinesTotal,
+  type MaterialPrice,
+  type SupplySale,
+  type SupplySaleItemWithMaterial,
+} from "../../../lib/types";
 
 const pb = Astro.locals.adminPB!;
 const { id } = Astro.params;
 if (!id) return Astro.redirect("/admin/insumos");
 
-let record: SupplySale & { color?: string };
+let record: SupplySale;
 try {
-  record = (await pb
-    .collection("supply_sales")
-    .getOne(id)) as unknown as SupplySale;
+  record = (await pb.collection("supply_sales").getOne(id)) as unknown as SupplySale;
 } catch {
   return new Response("Venta no encontrada", { status: 404 });
+}
+
+async function loadLines(saleId: string): Promise<SupplySaleItemWithMaterial[]> {
+  return (await pb.collection("supply_sale_items").getFullList({
+    filter: `sale = "${saleId}"`,
+    expand: "item",
+    sort: "created",
+  })) as unknown as SupplySaleItemWithMaterial[];
 }
 
 const [materials, clients, templates, payments] = await Promise.all([
@@ -37,24 +50,23 @@ const [materials, clients, templates, payments] = await Promise.all([
   fetchPaymentsForTarget(pb, "sale", record.id),
 ]);
 
-const itemMaterial = materials.find((m) => m.id === record.item) ?? null;
-const materialName = itemMaterial?.name ?? record.item;
-const templateContext = getSaleContext(record, { item_name: materialName });
-const saleTotal = supplySaleTotal(record);
+let lineRecords = await loadLines(id);
 
-let values: Partial<SupplySaleFormData> = {
+let values: Partial<SupplySaleHeaderInput> = {
   customer_name: record.customer_name,
   customer_whatsapp: record.customer_whatsapp,
-  item: record.item,
-  quantity: record.quantity,
-  unit_price: record.unit_price,
   status: record.status,
   is_paid: record.is_paid,
-  color: record.color ?? "",
   sale_date: record.sale_date ? record.sale_date.slice(0, 10) : "",
   delivery_date: record.delivery_date ? record.delivery_date.slice(0, 10) : "",
   notes: record.notes,
 };
+let lines: SupplySaleLineInput[] = lineRecords.map((l) => ({
+  item: l.item,
+  quantity: l.quantity,
+  unit_price: l.unit_price,
+  color: l.color ?? "",
+}));
 let errors: Record<string, string> = {};
 
 if (Astro.request.method === "POST") {
@@ -63,35 +75,53 @@ if (Astro.request.method === "POST") {
 
   if (action === "delete") {
     try {
+      // Las líneas se borran por cascadeDelete al borrar la cabecera.
       await pb.collection("supply_sales").delete(id);
       const toastName = encodeURIComponent(record.customer_name || "sin nombre");
-      return Astro.redirect(`/admin/insumos?toast=deleted&name=${toastName}&collection=supply_sales`);
+      return Astro.redirect(
+        `/admin/insumos?toast=deleted&name=${toastName}&collection=supply_sales`,
+      );
     } catch (err: unknown) {
       errors = mapPBErrorToFieldErrors(err, "generic");
       if (!errors._global) errors._global = "No se pudo eliminar la venta.";
     }
   } else {
-    const result = extractSupplySaleFromForm(form);
-    values = result.data;
+    const result = extractSupplySaleMultiFromForm(form);
+    values = result.header;
+    lines = result.lines;
     errors = result.errors;
 
     if (Object.keys(errors).length === 0) {
       try {
         await pb.collection("supply_sales").update(id, {
-          customer_name: result.data.customer_name,
-          customer_whatsapp: result.data.customer_whatsapp,
-          item: result.data.item,
-          quantity: result.data.quantity,
-          unit_price: result.data.unit_price,
-          status: result.data.status,
-          is_paid: result.data.is_paid,
-          color: result.data.color,
-          sale_date: result.data.sale_date,
-          delivery_date: result.data.delivery_date,
-          notes: result.data.notes,
+          customer_name: result.header.customer_name,
+          customer_whatsapp: result.header.customer_whatsapp,
+          status: result.header.status,
+          is_paid: result.header.is_paid,
+          sale_date: result.header.sale_date,
+          delivery_date: result.header.delivery_date,
+          notes: result.header.notes,
+          total: supplySaleLinesTotal(result.lines),
         });
+        // Sincronizar líneas: borrar las existentes y crear las nuevas (simple
+        // y robusto para la cantidad de líneas de una venta).
+        const existing = await loadLines(id);
+        for (const e of existing) {
+          await pb.collection("supply_sale_items").delete(e.id);
+        }
+        for (const line of result.lines) {
+          await pb.collection("supply_sale_items").create({
+            sale: id,
+            item: line.item,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            color: line.color,
+          });
+        }
         const toastName = encodeURIComponent(record.customer_name || "sin nombre");
-        return Astro.redirect(`/admin/insumos?toast=saved&name=${toastName}&collection=supply_sales`);
+        return Astro.redirect(
+          `/admin/insumos?toast=saved&name=${toastName}&collection=supply_sales`,
+        );
       } catch (err: unknown) {
         errors = { ...errors, ...mapPBErrorToFieldErrors(err, "generic") };
       }
@@ -99,11 +129,24 @@ if (Astro.request.method === "POST") {
   }
 }
 
+// Total de la venta (campo denormalizado en la cabecera).
 const total = supplySaleTotal(record);
+const saleTotal = total;
+
+// Resumen de ítems para el contexto de templates y el mensaje de cobro.
+const lineNames = lineRecords
+  .map((l) => l.expand?.item?.name)
+  .filter((n): n is string => Boolean(n));
+const summaryName =
+  lineNames.length === 0
+    ? "(sin ítems)"
+    : lineNames.length === 1
+      ? lineNames[0]
+      : `${lineNames.length} ítems`;
+
+const templateContext = getSaleContext(record, { item_name: summaryName });
 
 // ─── Bloque "Datos para cobrar" ─────────────────────────────────────
-// Solo se muestra si hay alias BNA configurado y la venta no está paga.
-// El botón "Copiar mensaje" copia texto plano listo para WhatsApp.
 const bnaAlias = (process.env.BNA_ALIAS as string | undefined) ?? "";
 const bnaHolder = (process.env.BNA_HOLDER_NAME as string | undefined) ?? "";
 const balanceDue = record.is_paid ? 0 : total;
@@ -111,25 +154,21 @@ const showCobrarBlock = bnaAlias.trim().length > 0 && balanceDue > 0;
 
 let cobrarMessage = "";
 if (showCobrarBlock) {
-  const colorHint = record.color ? ` (${record.color})` : "";
   const balanceFmt = "$" + Math.round(balanceDue).toLocaleString("es-AR");
   cobrarMessage =
-    `Hola! El saldo de ${materialName}${colorHint} es ${balanceFmt}. ` +
+    `Hola! El saldo de tu compra (${summaryName}) es ${balanceFmt}. ` +
     `¡Gracias! Alias: ${bnaAlias}`;
 }
 
 const recordForUndoJson = JSON.stringify({
   customer_name: record.customer_name,
   customer_whatsapp: record.customer_whatsapp,
-  item: record.item,
-  quantity: record.quantity,
-  unit_price: record.unit_price,
   status: record.status,
   is_paid: record.is_paid,
-  color: record.color || "",
   sale_date: record.sale_date,
   delivery_date: record.delivery_date,
   notes: record.notes,
+  total: record.total,
 });
 ---
 
@@ -143,7 +182,6 @@ const recordForUndoJson = JSON.stringify({
     </p>
   </div>
 
-  {/* ─── Datos para cobrar (solo si no está pago y BNA configurado) ─── */}
   {showCobrarBlock && (
     <details class="bg-amber-50 border-2 border-amber-500 rounded-lg mb-5 shadow-[4px_4px_0_var(--color-brand)] overflow-hidden">
       <summary class="cursor-pointer px-4 py-3 font-medium text-sm sm:text-base hover:bg-amber-100/50 select-none">
@@ -187,7 +225,6 @@ const recordForUndoJson = JSON.stringify({
     </details>
   )}
 
-  {/* ─── Mensajes de WhatsApp ─── */}
   <div class="mb-5">
     <WhatsAppTemplateMenu
       templates={templates}
@@ -196,7 +233,6 @@ const recordForUndoJson = JSON.stringify({
     />
   </div>
 
-  {/* ─── Pagos detallados ─── */}
   <div class="mb-5">
     <PaymentsSection
       targetType="sale"
@@ -208,6 +244,7 @@ const recordForUndoJson = JSON.stringify({
 
   <SupplySaleForm
     values={values}
+    lines={lines}
     errors={errors}
     mode="edit"
     saleId={id}
@@ -216,11 +253,9 @@ const recordForUndoJson = JSON.stringify({
   />
 </AdminLayout>
 
-{/* ─── Save record to sessionStorage before delete (for undo) ─── */}
 <script define:vars={{ recordJson: recordForUndoJson }}>
   (function() {
     var recordData = JSON.parse(recordJson);
-
     document.addEventListener("click", (e) => {
       const target = /** @type {HTMLElement|null} */ (e.target);
       if (!target) return;
@@ -235,33 +270,4 @@ const recordForUndoJson = JSON.stringify({
       } catch {}
     }, { capture: true });
   })();
-</script>
-
-<script>
-  function initCopySupplySale() {
-    const btn = document.getElementById("copy-btn") as HTMLButtonElement | null;
-    const label = document.getElementById("copy-btn-label");
-    const pre = document.getElementById("copy-data");
-    if (!btn || !label || !pre) return;
-    const original = label.textContent ?? "Copiar";
-    btn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(pre.textContent ?? "");
-        label.textContent = "✓ Copiado";
-        btn.disabled = true;
-        setTimeout(() => {
-          label.textContent = original;
-          btn.disabled = false;
-        }, 2000);
-      } catch {
-        label.textContent = "Falló — copiá a mano";
-        setTimeout(() => {
-          label.textContent = original;
-        }, 2000);
-      }
-    });
-  }
-
-  initCopySupplySale();
-  document.addEventListener("astro:page-load", initCopySupplySale);
 </script>

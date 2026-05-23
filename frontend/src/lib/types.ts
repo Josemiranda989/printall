@@ -346,6 +346,13 @@ export interface SupplySale {
   quantity: number;
   /** Foto del precio al momento de la venta — no se deriva de sell_price. */
   unit_price: number;
+  /**
+   * Total de la venta (suma de las líneas en `supply_sale_items`),
+   * denormalizado en la cabecera. Las ventas viejas lo tienen poblado con
+   * unit_price × quantity. Los campos item/quantity/unit_price quedan como
+   * legacy (ya opcionales en DB) hasta la limpieza final del multi-ítem.
+   */
+  total?: number;
   status: SupplySaleStatus;
   is_paid: boolean;
   /** Color del insumo vendido, si el material tiene colores. */
@@ -363,10 +370,15 @@ export interface SupplySaleWithItem extends SupplySale {
   };
 }
 
-/** Total de la venta (modelo viejo de 1 ítem): cantidad × precio unitario. */
+/**
+ * Total de la venta. Usa el campo denormalizado `total` si está presente
+ * (ventas con líneas); si no, cae al cálculo viejo (cantidad × precio) para
+ * datos en memoria o registros sin total.
+ */
 export function supplySaleTotal(
-  s: Pick<SupplySale, "unit_price" | "quantity">,
+  s: Pick<SupplySale, "unit_price" | "quantity"> & { total?: number },
 ): number {
+  if (typeof s.total === "number") return s.total;
   return (s.unit_price ?? 0) * (s.quantity ?? 0);
 }
 

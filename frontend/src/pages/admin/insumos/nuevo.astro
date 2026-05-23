@@ -2,12 +2,13 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import SupplySaleForm from "../../../components/admin/SupplySaleForm.astro";
 import {
-  extractSupplySaleFromForm,
-  type SupplySaleFormData,
+  extractSupplySaleMultiFromForm,
+  type SupplySaleHeaderInput,
+  type SupplySaleLineInput,
 } from "../../../lib/admin-supply-sales";
 import { fetchClientsForAutocomplete } from "../../../lib/admin-clients";
 import { mapPBErrorToFieldErrors } from "../../../lib/admin-errors";
-import type { MaterialPrice } from "../../../lib/types";
+import { supplySaleLinesTotal, type MaterialPrice } from "../../../lib/types";
 
 const pb = Astro.locals.adminPB!;
 
@@ -22,37 +23,46 @@ const [materials, clients] = await Promise.all([
 
 const today = new Date().toLocaleDateString("en-CA");
 
-let values: Partial<SupplySaleFormData> = {
-  quantity: 1,
-  unit_price: 0,
+let values: Partial<SupplySaleHeaderInput> = {
   status: "reservado",
   is_paid: false,
   sale_date: today,
 };
+let lines: SupplySaleLineInput[] = [];
 let errors: Record<string, string> = {};
 
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
-  const result = extractSupplySaleFromForm(form);
-  values = result.data;
+  const result = extractSupplySaleMultiFromForm(form);
+  values = result.header;
+  lines = result.lines;
   errors = result.errors;
 
   if (Object.keys(errors).length === 0) {
     try {
-      await pb.collection("supply_sales").create({
-        customer_name: result.data.customer_name,
-        customer_whatsapp: result.data.customer_whatsapp,
-        item: result.data.item,
-        quantity: result.data.quantity,
-        unit_price: result.data.unit_price,
-        status: result.data.status,
-        is_paid: result.data.is_paid,
-        sale_date: result.data.sale_date,
-        delivery_date: result.data.delivery_date,
-        notes: result.data.notes,
+      const sale = await pb.collection("supply_sales").create({
+        customer_name: result.header.customer_name,
+        customer_whatsapp: result.header.customer_whatsapp,
+        status: result.header.status,
+        is_paid: result.header.is_paid,
+        sale_date: result.header.sale_date,
+        delivery_date: result.header.delivery_date,
+        notes: result.header.notes,
+        total: supplySaleLinesTotal(result.lines),
       });
-      const toastName = encodeURIComponent(result.data.customer_name || "sin nombre");
-      return Astro.redirect(`/admin/insumos?toast=created&name=${toastName}&collection=supply_sales`);
+      for (const line of result.lines) {
+        await pb.collection("supply_sale_items").create({
+          sale: sale.id,
+          item: line.item,
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          color: line.color,
+        });
+      }
+      const toastName = encodeURIComponent(result.header.customer_name || "sin nombre");
+      return Astro.redirect(
+        `/admin/insumos?toast=created&name=${toastName}&collection=supply_sales`,
+      );
     } catch (err: unknown) {
       errors = { ...errors, ...mapPBErrorToFieldErrors(err, "generic") };
     }
@@ -64,12 +74,13 @@ if (Astro.request.method === "POST") {
   <div class="mb-6">
     <h1 class="font-display text-2xl sm:text-3xl">Nueva venta de insumo</h1>
     <p class="text-xs sm:text-sm text-gray-600 mt-1">
-      Registrá la venta de un filamento, adhesivo, accesorio u otro insumo.
+      Registrá la venta de uno o varios insumos a un cliente.
     </p>
   </div>
 
   <SupplySaleForm
     values={values}
+    lines={lines}
     errors={errors}
     mode="create"
     materials={materials}

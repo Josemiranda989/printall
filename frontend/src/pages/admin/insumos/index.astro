@@ -5,7 +5,7 @@ import {
   SUPPLY_SALE_STATUS_COLORS,
   SUPPLY_SALE_STATUS_VALUES,
   supplySaleTotal,
-  type SupplySaleWithItem,
+  type SupplySaleWithLines,
 } from "../../../lib/types";
 
 const pb = Astro.locals.adminPB!;
@@ -21,11 +21,11 @@ const pbFilter = showPaid ? "" : 'is_paid = false || status != "entregado"';
 const records = (await pb.collection("supply_sales").getFullList({
   filter: pbFilter || undefined,
   sort: "-sale_date,-created",
-  expand: "item",
+  expand: "supply_sale_items_via_sale.item",
   batch: 200,
-})) as unknown as SupplySaleWithItem[];
+})) as unknown as SupplySaleWithLines[];
 
-// Contar cuántos finalizados están ocultos (para el badge del toggle)
+// Contar cuántos finalizados (entregados+pagados) están ocultos.
 let hiddenPaidCount = 0;
 if (!showPaid) {
   const countRes = await pb.collection("supply_sales").getList(1, 1, {
@@ -42,6 +42,22 @@ function fmtMoney(n: number): string {
 function fmtDate(d: string): string {
   if (!d) return "—";
   return d.slice(0, 10);
+}
+
+/** Resumen de las líneas de una venta para mostrar en el listado. */
+function summarize(s: SupplySaleWithLines) {
+  const lines = s.expand?.supply_sale_items_via_sale ?? [];
+  const parts = lines.map((l) => {
+    const name = l.expand?.item?.name ?? "(insumo eliminado)";
+    return l.quantity > 1 ? `${name} ×${l.quantity}` : name;
+  });
+  const colors = [...new Set(lines.map((l) => l.color).filter(Boolean))];
+  return {
+    label: parts.length ? parts.join(", ") : "(sin ítems)",
+    count: lines.length,
+    qty: lines.reduce((a, l) => a + (l.quantity || 0), 0),
+    colors: colors.join(", ") || "—",
+  };
 }
 ---
 
@@ -70,7 +86,6 @@ function fmtDate(d: string): string {
     </div>
   </div>
 
-  <!-- Toggle mostrar pagados -->
   <div class="flex items-center gap-4 mb-4 flex-wrap">
     <label class="inline-flex items-center gap-2 cursor-pointer text-sm">
       <input
@@ -106,9 +121,9 @@ function fmtDate(d: string): string {
         <thead class="bg-surface border-b-2 border-brand">
           <tr>
             <th class="text-left px-2 sm:px-4 py-3 font-medium">Cliente</th>
-            <th class="text-left px-4 py-3 font-medium hidden md:table-cell">Insumo</th>
+            <th class="text-left px-4 py-3 font-medium hidden md:table-cell">Ítems</th>
             <th class="text-right px-2 sm:px-4 py-3 font-medium hidden sm:table-cell">Cant.</th>
-            <th class="text-left px-2 sm:px-4 py-3 font-medium hidden md:table-cell">Color</th>
+            <th class="text-left px-2 sm:px-4 py-3 font-medium hidden lg:table-cell">Color</th>
             <th class="text-right px-2 sm:px-4 py-3 font-medium">Total</th>
             <th class="text-left px-2 sm:px-4 py-3 font-medium">Estado</th>
             <th class="text-center px-2 sm:px-4 py-3 font-medium hidden sm:table-cell">Pago</th>
@@ -117,67 +132,70 @@ function fmtDate(d: string): string {
           </tr>
         </thead>
         <tbody>
-          {records.map((s) => (
-            <tr
-              class="border-b border-brand/10 hover:bg-surface/50 transition-colors cursor-pointer"
-              data-row-href={`/admin/insumos/${s.id}`}
-            >
-              <td class="px-2 sm:px-4 py-3">
-                <div class="font-medium break-words">{s.customer_name}</div>
-                <div class="md:hidden text-xs text-gray-500 mt-0.5">
-                  {s.expand?.item?.name ?? "(insumo eliminado)"} · ×{s.quantity}
-                </div>
-              </td>
-              <td class="px-4 py-3 text-gray-700 hidden md:table-cell">
-                {s.expand?.item?.name ?? "(insumo eliminado)"}
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-right font-mono hidden sm:table-cell">
-                {s.quantity}
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-gray-700 hidden md:table-cell">
-                {s.color || "—"}
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-right font-mono font-medium whitespace-nowrap">
-                {fmtMoney(supplySaleTotal(s))}
-              </td>
-              <td class="px-2 sm:px-4 py-3">
-                <select
-                  class={`status-inline-select text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border font-medium cursor-pointer max-w-[8rem] sm:max-w-none ${SUPPLY_SALE_STATUS_COLORS[s.status]}`}
-                  data-sale-id={s.id}
-                  data-current={s.status}
-                  aria-label="Cambiar estado"
-                >
-                  {SUPPLY_SALE_STATUS_VALUES.map((v) => (
-                    <option value={v} selected={v === s.status}>
-                      {SUPPLY_SALE_STATUS_LABELS[v]}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-center align-middle hidden sm:table-cell">
-                <input
-                  type="checkbox"
-                  class="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-600 cursor-pointer"
-                  checked={s.is_paid}
-                  data-paid-toggle
-                  data-sale-id={s.id}
-                  aria-label="Marcar como pagado"
-                />
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-right font-mono text-gray-600 hidden md:table-cell whitespace-nowrap">
-                {fmtDate(s.sale_date)}
-              </td>
-              <td class="px-2 sm:px-4 py-3 text-right">
-                <a
-                  href={`/admin/insumos/${s.id}`}
-                  class="inline-block px-2 sm:px-3 py-1 border-2 border-brand rounded hover:bg-brand hover:text-white transition-colors text-xs font-medium whitespace-nowrap"
-                  onclick="event.stopPropagation()"
-                >
-                  Editar
-                </a>
-              </td>
-            </tr>
-          ))}
+          {records.map((s) => {
+            const sum = summarize(s);
+            return (
+              <tr
+                class="border-b border-brand/10 hover:bg-surface/50 transition-colors cursor-pointer"
+                data-row-href={`/admin/insumos/${s.id}`}
+              >
+                <td class="px-2 sm:px-4 py-3">
+                  <div class="font-medium break-words">{s.customer_name}</div>
+                  <div class="md:hidden text-xs text-gray-500 mt-0.5 break-words">
+                    {sum.label}
+                  </div>
+                </td>
+                <td class="px-4 py-3 text-gray-700 hidden md:table-cell break-words max-w-xs">
+                  {sum.label}
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-right font-mono hidden sm:table-cell">
+                  {sum.qty}
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-gray-700 hidden lg:table-cell">
+                  {sum.colors}
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-right font-mono font-medium whitespace-nowrap">
+                  {fmtMoney(supplySaleTotal(s))}
+                </td>
+                <td class="px-2 sm:px-4 py-3">
+                  <select
+                    class={`status-inline-select text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border font-medium cursor-pointer max-w-[8rem] sm:max-w-none ${SUPPLY_SALE_STATUS_COLORS[s.status]}`}
+                    data-sale-id={s.id}
+                    data-current={s.status}
+                    aria-label="Cambiar estado"
+                  >
+                    {SUPPLY_SALE_STATUS_VALUES.map((v) => (
+                      <option value={v} selected={v === s.status}>
+                        {SUPPLY_SALE_STATUS_LABELS[v]}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-center align-middle hidden sm:table-cell">
+                  <input
+                    type="checkbox"
+                    class="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-600 cursor-pointer"
+                    checked={s.is_paid}
+                    data-paid-toggle
+                    data-sale-id={s.id}
+                    aria-label="Marcar como pagado"
+                  />
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-right font-mono text-gray-600 hidden md:table-cell whitespace-nowrap">
+                  {fmtDate(s.sale_date)}
+                </td>
+                <td class="px-2 sm:px-4 py-3 text-right">
+                  <a
+                    href={`/admin/insumos/${s.id}`}
+                    class="inline-block px-2 sm:px-3 py-1 border-2 border-brand rounded hover:bg-brand hover:text-white transition-colors text-xs font-medium whitespace-nowrap"
+                    onclick="event.stopPropagation()"
+                  >
+                    Editar
+                  </a>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -194,7 +212,6 @@ function fmtDate(d: string): string {
     document.getElementById("supply-sale-status-colors")?.textContent ?? "{}";
   const STATUS_COLORS = JSON.parse(colorsRaw) as Record<string, string>;
 
-  // ─── Filas clickables (excepto sobre interactivos) ───
   document.querySelectorAll<HTMLElement>("[data-row-href]").forEach((row) => {
     row.addEventListener("click", (ev) => {
       const target = ev.target as HTMLElement;
@@ -204,7 +221,6 @@ function fmtDate(d: string): string {
     });
   });
 
-  // ─── Toggle pagado optimista ───
   document.querySelectorAll<HTMLInputElement>("[data-paid-toggle]").forEach((cb) => {
     cb.addEventListener("change", async (ev) => {
       ev.stopPropagation();
@@ -232,7 +248,6 @@ function fmtDate(d: string): string {
     cb.addEventListener("click", (ev) => ev.stopPropagation());
   });
 
-  // ─── Inline select de estado ───
   document
     .querySelectorAll<HTMLSelectElement>(".status-inline-select")
     .forEach((sel) => {
@@ -288,3 +303,4 @@ function fmtDate(d: string): string {
       });
     });
 </script>
+</AdminLayout>

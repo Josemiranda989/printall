@@ -1,6 +1,24 @@
 import type PocketBase from "pocketbase";
-import type { Order, SupplySaleWithItem, SalesLedgerEntry } from "./types";
+import type {
+  Order,
+  SalesLedgerEntry,
+  SupplySale,
+  SupplySaleItemWithMaterial,
+  MaterialPrice,
+} from "./types";
 import { orderTotalAmount, supplySaleTotal } from "./types";
+
+/**
+ * Venta de insumo para el ledger. Puede traer el `item` viejo en la cabecera
+ * (modelo de 1 ítem) o las líneas expandidas (`supply_sale_items_via_sale`,
+ * modelo multi-ítem). El concepto se arma de las líneas si están presentes.
+ */
+export type SupplySaleLedgerInput = SupplySale & {
+  expand?: {
+    item?: MaterialPrice;
+    supply_sale_items_via_sale?: SupplySaleItemWithMaterial[];
+  };
+};
 
 export type SalesLedgerRange = {
   /** Fecha desde, inclusive (YYYY-MM-DD). Opcional. */
@@ -22,14 +40,25 @@ export function mapOrderToLedgerEntry(o: Order): SalesLedgerEntry {
   };
 }
 
-/** Mapea una venta de insumo (con `item` expandido) a una entrada del ledger. */
+/** Mapea una venta de insumo a una entrada del ledger. Concepto desde las
+ *  líneas (multi-ítem) o, si no hay, desde el item viejo de la cabecera. */
 export function mapSupplySaleToLedgerEntry(
-  s: SupplySaleWithItem,
+  s: SupplySaleLedgerInput,
 ): SalesLedgerEntry {
+  const lines = s.expand?.supply_sale_items_via_sale;
+  let concepto: string;
+  if (lines && lines.length > 0) {
+    const names = lines
+      .map((l) => l.expand?.item?.name)
+      .filter((n): n is string => Boolean(n));
+    concepto = names.length === 1 ? names[0] : `${lines.length} ítems`;
+  } else {
+    concepto = s.expand?.item?.name ?? "(insumo eliminado)";
+  }
   return {
     id: s.id,
     tipo: "insumo",
-    concepto: s.expand?.item?.name ?? "(insumo eliminado)",
+    concepto,
     customer_name: s.customer_name,
     total: supplySaleTotal(s),
     is_paid: s.is_paid,
@@ -43,7 +72,7 @@ export function mapSupplySaleToLedgerEntry(
  */
 export function mergeSalesLedger(
   orders: Order[],
-  supplySales: SupplySaleWithItem[],
+  supplySales: SupplySaleLedgerInput[],
 ): SalesLedgerEntry[] {
   const entries = [
     ...orders.map(mapOrderToLedgerEntry),
@@ -89,12 +118,12 @@ export async function getSalesLedger(
     pb.collection("orders").getFullList({ filter: ordersFilter }),
     pb.collection("supply_sales").getFullList({
       filter: supplyFilter,
-      expand: "item",
+      expand: "supply_sale_items_via_sale.item",
     }),
   ]);
 
   return mergeSalesLedger(
     orders as unknown as Order[],
-    supplySales as unknown as SupplySaleWithItem[],
+    supplySales as unknown as SupplySaleLedgerInput[],
   );
 }

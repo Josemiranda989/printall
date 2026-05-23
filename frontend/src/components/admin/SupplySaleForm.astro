@@ -6,12 +6,14 @@ import {
 } from "../../lib/types";
 import {
   SUPPLY_SALE_NOTES_MAX,
-  type SupplySaleFormData,
+  type SupplySaleHeaderInput,
+  type SupplySaleLineInput,
 } from "../../lib/admin-supply-sales";
 import type { ClientForAutocomplete } from "../../lib/admin-clients";
 
 export interface Props {
-  values: Partial<SupplySaleFormData>;
+  values: Partial<SupplySaleHeaderInput>;
+  lines: SupplySaleLineInput[];
   errors?: Record<string, string>;
   mode: "create" | "edit";
   saleId?: string;
@@ -19,16 +21,23 @@ export interface Props {
   clients?: ClientForAutocomplete[];
 }
 
-const { values, errors = {}, mode, saleId, materials, clients = [] } = Astro.props;
+const { values, lines, errors = {}, mode, saleId, materials, clients = [] } =
+  Astro.props;
 
 const fieldClass =
   "mt-1 block w-full border-2 border-brand rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent disabled:bg-gray-100";
+const lineFieldClass =
+  "w-full border-2 border-brand/40 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent bg-white";
 
 function errorMsg(field: string) {
   return errors[field];
 }
 
 const currentStatus = values.status ?? "reservado";
+
+// Al menos una línea vacía para empezar (alta sin líneas previas).
+const initialLines: SupplySaleLineInput[] =
+  lines.length > 0 ? lines : [{ item: "", quantity: 1, unit_price: 0, color: "" }];
 ---
 
 <form method="POST" class="space-y-5">
@@ -39,6 +48,7 @@ const currentStatus = values.status ?? "reservado";
   )}
 
   <div class="bg-white border-2 border-brand rounded-lg p-5 space-y-5 shadow-[4px_4px_0_var(--color-brand)]">
+    {/* ── Cliente ── */}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <label class="block">
         <span class="text-sm font-medium">Cliente *</span>
@@ -82,94 +92,46 @@ const currentStatus = values.status ?? "reservado";
       </label>
     </div>
 
-    <label class="block">
-      <span class="text-sm font-medium">Insumo *</span>
-      <select name="item" required data-item-select class={fieldClass}>
-        <option value="" disabled selected={!values.item}>
-          — Elegí un insumo —
-        </option>
-        {materials.map((m) => (
-          <option
-            value={m.id}
-            selected={values.item === m.id}
-            data-sell-price={m.sell_price}
-            data-colors={m.colors || ""}
-          >
-            {m.name}
-          </option>
-        ))}
-      </select>
-      <p class="text-xs text-gray-500 mt-1">
-        Al elegir un insumo se autocompleta el precio unitario con su precio de
-        venta. Podés editarlo — queda fijado al momento de la venta.
-      </p>
-      {errorMsg("item") && (
-        <p class="text-xs text-red-600 mt-1">{errorMsg("item")}</p>
-      )}
-    </label>
-
-    <label class="block" id="color-field" class:list={["hidden", !values.color]}>
-      <span class="text-sm font-medium">Color</span>
-      <input
-        type="text"
-        name="color"
-        maxlength={100}
-        value={values.color ?? ""}
-        placeholder="Ej: blanco, negro"
-        data-color-input
-        class={fieldClass}
-      />
-      <p class="text-xs text-gray-500 mt-1">
-        Solo si el insumo tiene variantes de color.
-      </p>
-    </label>
-
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <label class="block">
-        <span class="text-sm font-medium">Cantidad *</span>
-        <input
-          type="number"
-          name="quantity"
-          required
-          min="1"
-          step="1"
-          value={values.quantity ?? 1}
-          data-quantity
-          class={fieldClass}
-        />
-        {errorMsg("quantity") && (
-          <p class="text-xs text-red-600 mt-1">{errorMsg("quantity")}</p>
-        )}
-      </label>
-
-      <label class="block">
-        <span class="text-sm font-medium">Precio unitario *</span>
-        <input
-          type="number"
-          name="unit_price"
-          required
-          min="0"
-          step="0.01"
-          value={values.unit_price ?? 0}
-          data-unit-price
-          class={fieldClass}
-        />
-        {errorMsg("unit_price") && (
-          <p class="text-xs text-red-600 mt-1">{errorMsg("unit_price")}</p>
-        )}
-      </label>
-
-      <div class="block">
-        <span class="text-sm font-medium">Total</span>
-        <div
-          class="mt-1 px-3 py-2 border-2 border-brand/30 rounded-md bg-surface font-mono font-medium"
-          data-total-display
+    {/* ── Ítems (líneas) ── */}
+    <div class="border-2 border-brand/15 rounded-lg p-3 sm:p-4">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <span class="text-sm font-medium">Ítems *</span>
+        <button
+          type="button"
+          id="add-line"
+          class="text-sm px-3 py-1.5 border-2 border-brand rounded-md hover:bg-brand hover:text-white transition-colors font-medium whitespace-nowrap"
         >
-          —
-        </div>
+          + Agregar ítem
+        </button>
       </div>
+
+      {errorMsg("lines") && (
+        <p class="text-xs text-red-600 mb-2">{errorMsg("lines")}</p>
+      )}
+
+      {/* Encabezados (desktop) */}
+      <div class="hidden sm:grid grid-cols-12 gap-2 text-[11px] uppercase tracking-wider text-brand/60 font-semibold px-1 mb-1">
+        <div class="col-span-4">Insumo</div>
+        <div class="col-span-2">Color</div>
+        <div class="col-span-2">Cantidad</div>
+        <div class="col-span-2">Precio unit.</div>
+        <div class="col-span-1 text-right">Total</div>
+        <div class="col-span-1"></div>
+      </div>
+
+      <div id="lines-container" class="space-y-2"></div>
+
+      <div class="flex justify-end items-baseline gap-2 mt-3 pt-3 border-t-2 border-brand/10">
+        <span class="text-sm font-medium">Total de la venta:</span>
+        <span class="font-mono font-bold text-lg" id="grand-total">—</span>
+      </div>
+      <p class="text-xs text-gray-500 mt-1">
+        Al elegir un insumo se autocompleta su precio de venta. Podés editarlo —
+        queda fijado al momento de la venta.
+      </p>
     </div>
 
+    {/* ── Estado ── */}
     <div>
       <span class="text-sm font-medium block mb-2">Estado *</span>
       <div class="flex gap-2 flex-wrap">
@@ -279,50 +241,147 @@ const currentStatus = values.status ?? "reservado";
   </div>
 </form>
 
+{/* Plantilla de una línea (se clona al agregar / hidratar) */}
+<template id="line-tpl">
+  <div class="line-row grid grid-cols-12 gap-2 items-center">
+    <div class="col-span-12 sm:col-span-4">
+      <select name="item" class={`line-item ${lineFieldClass}`} required>
+        <option value="">— Insumo —</option>
+        {materials.map((m) => (
+          <option value={m.id} data-sell-price={m.sell_price}>
+            {m.name}
+          </option>
+        ))}
+      </select>
+    </div>
+    <div class="col-span-6 sm:col-span-2">
+      <input
+        type="text"
+        name="color"
+        maxlength={100}
+        placeholder="Color"
+        class={`line-color ${lineFieldClass}`}
+      />
+    </div>
+    <div class="col-span-3 sm:col-span-2">
+      <input
+        type="number"
+        name="quantity"
+        min="1"
+        step="1"
+        value="1"
+        class={`line-qty ${lineFieldClass}`}
+      />
+    </div>
+    <div class="col-span-3 sm:col-span-2">
+      <input
+        type="number"
+        name="unit_price"
+        min="0"
+        step="0.01"
+        value="0"
+        class={`line-price ${lineFieldClass}`}
+      />
+    </div>
+    <div class="col-span-9 sm:col-span-1 text-right font-mono text-sm line-total">—</div>
+    <div class="col-span-3 sm:col-span-1 text-right">
+      <button
+        type="button"
+        class="line-remove w-8 h-8 inline-flex items-center justify-center border-2 border-red-300 text-red-500 rounded-md hover:bg-red-500 hover:text-white transition-colors"
+        aria-label="Quitar ítem"
+      >
+        ✕
+      </button>
+    </div>
+  </div>
+</template>
+
+<script type="application/json" id="initial-lines" set:html={JSON.stringify(initialLines)} />
+
 <script>
-  // Auto-fill unit price from selected material
-  const itemSelect = document.querySelector<HTMLSelectElement>("[data-item-select]");
-  const priceInput = document.querySelector<HTMLInputElement>("[data-unit-price]");
-  const totalDisplay = document.querySelector<HTMLElement>("[data-total-display]");
-  const quantityInput = document.querySelector<HTMLInputElement>("[data-quantity]");
-  const colorField = document.getElementById("color-field");
-  const colorInput = document.querySelector<HTMLInputElement>("[data-color-input]");
-  
-  function updateTotal() {
-    if (!totalDisplay) return;
-    const qty = Number(quantityInput?.value) || 0;
-    const price = Number(priceInput?.value) || 0;
-    totalDisplay.textContent = "$" + (qty * price).toLocaleString("es-AR");
+  const container = document.getElementById("lines-container");
+  const tpl = document.getElementById("line-tpl") as HTMLTemplateElement | null;
+  const addBtn = document.getElementById("add-line");
+  const grandTotalEl = document.getElementById("grand-total");
+  const initialRaw = document.getElementById("initial-lines")?.textContent ?? "[]";
+
+  type LineData = { item: string; quantity: number; unit_price: number; color: string };
+  let initialLines: LineData[] = [];
+  try {
+    initialLines = JSON.parse(initialRaw);
+  } catch {
+    initialLines = [];
   }
-  
-  quantityInput?.addEventListener("input", updateTotal);
-  priceInput?.addEventListener("input", updateTotal);
-  
-  itemSelect?.addEventListener("change", () => {
-    const option = itemSelect.selectedOptions[0];
-    if (option) {
-      const sellPrice = option.dataset.sellPrice;
-      if (sellPrice && priceInput) {
-        priceInput.value = sellPrice;
-      }
-      // Show/hide color field
-      const colors = option.dataset.colors || "";
-      if (colorField) {
-        colorField.classList.toggle("hidden", !colors);
-        if (!colors && colorInput) colorInput.value = "";
-      }
+
+  function fmt(n: number): string {
+    return "$" + Math.round(n).toLocaleString("es-AR");
+  }
+
+  function recalc() {
+    if (!container || !grandTotalEl) return;
+    let sum = 0;
+    container.querySelectorAll<HTMLElement>(".line-row").forEach((row) => {
+      const qty = Number(row.querySelector<HTMLInputElement>(".line-qty")?.value) || 0;
+      const price = Number(row.querySelector<HTMLInputElement>(".line-price")?.value) || 0;
+      const total = qty * price;
+      sum += total;
+      const totalEl = row.querySelector<HTMLElement>(".line-total");
+      if (totalEl) totalEl.textContent = fmt(total);
+    });
+    grandTotalEl.textContent = fmt(sum);
+  }
+
+  function addLine(data?: LineData) {
+    if (!container || !tpl) return;
+    const frag = tpl.content.cloneNode(true) as DocumentFragment;
+    const row = frag.querySelector<HTMLElement>(".line-row");
+    if (row && data) {
+      const item = row.querySelector<HTMLSelectElement>(".line-item");
+      const color = row.querySelector<HTMLInputElement>(".line-color");
+      const qty = row.querySelector<HTMLInputElement>(".line-qty");
+      const price = row.querySelector<HTMLInputElement>(".line-price");
+      if (item) item.value = data.item || "";
+      if (color) color.value = data.color || "";
+      if (qty) qty.value = String(data.quantity ?? 1);
+      if (price) price.value = String(data.unit_price ?? 0);
     }
-    updateTotal();
-  });
-  
-  // Initial state: show color field if material already has colors
-  if (itemSelect && colorField) {
-    const selected = itemSelect.selectedOptions[0];
-    const colors = selected?.dataset.colors || "";
-    colorField.classList.toggle("hidden", !colors);
+    container.appendChild(frag);
+    recalc();
   }
-  
-  updateTotal();
+
+  addBtn?.addEventListener("click", () => addLine());
+
+  container?.addEventListener("input", recalc);
+
+  // Autocompletar precio al elegir un insumo (sin pisar un precio ya cargado).
+  container?.addEventListener("change", (e) => {
+    const sel = (e.target as HTMLElement).closest(".line-item") as HTMLSelectElement | null;
+    if (!sel) return;
+    const sellPrice = sel.selectedOptions[0]?.getAttribute("data-sell-price");
+    const row = sel.closest(".line-row");
+    const priceInput = row?.querySelector<HTMLInputElement>(".line-price");
+    if (sellPrice && priceInput && !Number(priceInput.value)) {
+      priceInput.value = sellPrice;
+    }
+    recalc();
+  });
+
+  // Quitar línea (siempre dejamos al menos una).
+  container?.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest(".line-remove");
+    if (!btn || !container) return;
+    if (container.querySelectorAll(".line-row").length <= 1) return;
+    btn.closest(".line-row")?.remove();
+    recalc();
+  });
+
+  // Hidratar líneas iniciales.
+  if (initialLines.length > 0) {
+    initialLines.forEach((l) => addLine(l));
+  } else {
+    addLine();
+  }
+  recalc();
 
   // ─── Autocomplete cliente: datalist → autollena WhatsApp ───
   const customerNameEl = document.querySelector<HTMLInputElement>("[data-customer-name]");
@@ -333,13 +392,10 @@ const currentStatus = values.status ?? "reservado";
     if (!customerNameEl || !customerWaEl || !datalistEl) return;
     const typed = customerNameEl.value.trim();
     if (!typed) return;
-    const opts = datalistEl.querySelectorAll<HTMLOptionElement>("option");
-    for (const opt of opts) {
+    for (const opt of datalistEl.querySelectorAll<HTMLOptionElement>("option")) {
       if (opt.value === typed) {
         const wa = opt.getAttribute("data-whatsapp") ?? "";
-        if (wa && !customerWaEl.value.trim()) {
-          customerWaEl.value = wa;
-        }
+        if (wa && !customerWaEl.value.trim()) customerWaEl.value = wa;
         break;
       }
     }
