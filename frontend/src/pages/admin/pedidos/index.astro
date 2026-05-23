@@ -5,8 +5,8 @@ import { fetchAllClients } from "../../../lib/admin-clients";
 import {
   buildOrdersFilter,
   buildPageUrl,
-  buildUnpaidFinishedFilter,
-  excludeUnpaidFinished,
+  buildPendingCloseFilter,
+  excludePendingClose,
   hasFilters,
   parseSearchParams,
 } from "../../../lib/admin-orders-filter";
@@ -29,12 +29,13 @@ const PER_PAGE = 25;
 
 const filters = parseSearchParams(Astro.url.searchParams);
 const activeFilters = hasFilters(filters);
-// Los "terminados sin cobrar" (completed o delivered, sin pagar) viven en su
-// propia tabla abajo — los sacamos del listado principal salvo que el usuario
-// filtre explícitamente por estado o por pago (ahí respetamos su intención).
+// Los "pendientes de cierre" (terminados de producir pero sin cerrar la
+// transacción: falta cobro o entrega) viven en su propia tabla abajo — los
+// sacamos del listado principal salvo que el usuario filtre explícitamente por
+// estado o por pago (ahí respetamos su intención).
 const tabla2Conflict = Boolean(filters.status) || filters.paid !== undefined;
 const baseFilter = buildOrdersFilter(filters);
-const pbFilter = tabla2Conflict ? baseFilter : excludeUnpaidFinished(baseFilter);
+const pbFilter = tabla2Conflict ? baseFilter : excludePendingClose(baseFilter);
 
 const rawPage = Astro.url.searchParams.get("page");
 const page = Math.max(1, parseInt(rawPage ?? "") || 1);
@@ -77,25 +78,26 @@ if (!filters.show_finalized) {
   hiddenFinalizedCount = finalizedResult.totalItems;
 }
 
-// ─── Tabla 2: "Terminados sin cobrar" (completed o delivered, sin pagar) ───
-// Vive afuera de la tabla principal porque son trabajo terminado esperando
-// cobranza — un estado intermedio entre "en curso" y "finalizado".
-// Si el usuario filtró por status o paid, esos filtros chocan con la condición
-// fija de esta tabla; en ese caso `tabla2Conflict` ya es true (lo calculamos
-// arriba para no excluir tampoco esos pedidos de la principal).
-const UNPAID_FINISHED_CAP = 100;
-let unpaidFinished: Order[] = [];
-let unpaidFinishedTotal = 0;
+// ─── Tabla 2: "Pendientes de cierre" ───
+// Terminados de producir (completed/delivered) cuya transacción no cerró: falta
+// cobro o entrega. La transacción cierra sólo con entregado Y pagado. Es el
+// estado intermedio entre "en curso" y "finalizado". Si el usuario filtró por
+// status o paid, esos filtros chocan con la condición fija; en ese caso
+// `tabla2Conflict` ya es true (lo calculamos arriba para no excluir esos
+// pedidos de la principal tampoco).
+const PENDING_CLOSE_CAP = 100;
+let pendingClose: Order[] = [];
+let pendingCloseTotal = 0;
 if (!tabla2Conflict) {
-  const pendingFilter = buildUnpaidFinishedFilter(filters);
+  const pendingFilter = buildPendingCloseFilter(filters);
   const pendingResult = await pb
     .collection("orders")
-    .getList(1, UNPAID_FINISHED_CAP, {
+    .getList(1, PENDING_CLOSE_CAP, {
       filter: pendingFilter,
       sort: "+created,+priority",
     });
-  unpaidFinished = pendingResult.items as unknown as Order[];
-  unpaidFinishedTotal = pendingResult.totalItems;
+  pendingClose = pendingResult.items as unknown as Order[];
+  pendingCloseTotal = pendingResult.totalItems;
 }
 
 // Flash message del query param ?ok=...
@@ -391,22 +393,22 @@ const labelSpanClass =
     </div>
   )}
 
-  {/* ─── Tabla 2: Terminados sin cobrar ───
-     Vive aparte de la principal porque es trabajo terminado esperando pago.
-     Incluye `completed` (listo en fábrica) y `delivered` (entregado en mano),
-     ambos sin pagar. Si hay filtros explícitos de status o paid, no la
-     mostramos: entrarían en conflicto con la condición fija. */}
-  {!tabla2Conflict && unpaidFinishedTotal > 0 && (
+  {/* ─── Tabla 2: Pendientes de cierre ───
+     Trabajo terminado de producir cuya transacción sigue abierta (falta cobro o
+     entrega). Incluye completed (cualquier pago) y delivered sin pagar. La
+     transacción cierra con entregado Y pagado. Si hay filtros explícitos de
+     status o paid, no la mostramos: chocarían con la condición fija. */}
+  {!tabla2Conflict && pendingCloseTotal > 0 && (
     <section class="mt-8">
       <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
         <div>
           <h2 class="font-display text-xl sm:text-2xl text-amber-800">
-            📦 Terminados sin cobrar
+            📦 Pendientes de cierre
           </h2>
           <p class="text-xs text-gray-600 mt-0.5">
-            {unpaidFinishedTotal} {unpaidFinishedTotal === 1 ? "pedido" : "pedidos"} completado{unpaidFinishedTotal === 1 ? "" : "s"} o entregado{unpaidFinishedTotal === 1 ? "" : "s"} con saldo pendiente
-            {unpaidFinishedTotal > UNPAID_FINISHED_CAP && (
-              <span class="text-amber-700"> · mostrando los primeros {UNPAID_FINISHED_CAP}</span>
+            {pendingCloseTotal} {pendingCloseTotal === 1 ? "pedido terminado" : "pedidos terminados"} esperando cobro o entrega — la transacción cierra cuando está pagado y entregado
+            {pendingCloseTotal > PENDING_CLOSE_CAP && (
+              <span class="text-amber-700"> · mostrando los primeros {PENDING_CLOSE_CAP}</span>
             )}
           </p>
         </div>
@@ -435,7 +437,7 @@ const labelSpanClass =
             </tr>
           </thead>
           <tbody>
-            {unpaidFinished.map((o) => <OrderTableRow order={o} />)}
+            {pendingClose.map((o) => <OrderTableRow order={o} />)}
           </tbody>
         </table>
       </div>

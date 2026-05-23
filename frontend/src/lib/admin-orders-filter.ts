@@ -118,25 +118,30 @@ export function buildOrdersFilter(filters: OrdersListFilters): string {
 }
 
 /**
- * Agrega al filtro del listado principal de /admin/pedidos la exclusión de
- * los pedidos "terminados sin cobrar" (completed o delivered, sin pagar).
- * Esos viven en una tabla separada abajo y NO deben duplicarse en la principal.
+ * Agrega al filtro del listado principal de /admin/pedidos la exclusión de los
+ * pedidos "pendientes de cierre": ya terminados de producir pero con la
+ * transacción abierta (les falta cobro o entrega). Esos viven en una tabla
+ * separada abajo y NO deben duplicarse en la principal.
+ *
+ * La transacción se cierra sólo con entregado Y pagado. Por eso:
+ *   - completed (cualquier pago) → pendiente (al menos falta entregar)
+ *   - delivered sin pagar        → pendiente (falta cobrar)
+ *   - delivered y pagado         → finalizado (no es pendiente)
  */
-export function excludeUnpaidFinished(base: string): string {
-  // "No es completed-sin-pagar Y no es delivered-sin-pagar"
-  // ≡ "is_paid = true OR (status != completed AND status != delivered)"
-  const cond = `(is_paid = true || (status != "completed" && status != "delivered"))`;
+export function excludePendingClose(base: string): string {
+  // Mantener en la principal lo que NO es pendiente de cierre: lo no-terminado
+  // o lo ya finalizado (entregado y pagado).
+  const cond = `(status != "completed" && (status != "delivered" || is_paid = true))`;
   return base ? `(${base}) && ${cond}` : cond;
 }
 
 /**
- * Filtro para la tabla "Terminados sin cobrar". Reusa los filtros generales
+ * Filtro para la tabla "Pendientes de cierre". Reusa los filtros generales
  * (cliente, material, color, prioridad, búsqueda, fechas) pero ignora `status`
- * y `paid` porque la propia tabla los fija (status ∈ {completed, delivered},
- * is_paid=false). Si el usuario aplicó manualmente status o paid, el caller
- * debería ocultar la tabla — esos filtros entrarían en conflicto.
+ * y `paid` porque la propia tabla los fija. Si el usuario aplicó manualmente
+ * status o paid, el caller debería ocultar la tabla — entrarían en conflicto.
  */
-export function buildUnpaidFinishedFilter(filters: OrdersListFilters): string {
+export function buildPendingCloseFilter(filters: OrdersListFilters): string {
   const cleaned: OrdersListFilters = {
     ...filters,
     status: undefined,
@@ -144,7 +149,8 @@ export function buildUnpaidFinishedFilter(filters: OrdersListFilters): string {
     show_finalized: true, // evita que el builder agregue su exclusión de finalizados
   };
   const base = buildOrdersFilter(cleaned);
-  const required = `(status = "completed" || status = "delivered") && is_paid = false`;
+  // Terminado de producir pero sin cerrar la transacción (falta cobro o entrega).
+  const required = `(status = "completed" || (status = "delivered" && is_paid = false))`;
   return base ? `(${base}) && ${required}` : required;
 }
 
