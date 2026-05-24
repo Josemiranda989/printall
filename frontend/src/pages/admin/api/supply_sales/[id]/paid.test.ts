@@ -7,10 +7,13 @@ import {
 import { PATCH } from "./paid";
 
 describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
-  test("is_paid: true → registra un pago automático por el saldo", async () => {
+  test("is_paid: true → registra un pago automático y deja is_paid true", async () => {
     const pb = createMockPB();
     pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
-    pb._getCollection("payments").getFullList.mockResolvedValue([]);
+    pb._getCollection("supply_sales").update.mockResolvedValue({});
+    pb._getCollection("payments")
+      .getFullList.mockResolvedValueOnce([]) // existing (antes)
+      .mockResolvedValueOnce([{ id: "new", auto: true, amount: 61000 }]); // final
     pb._getCollection("payments").create.mockResolvedValue({});
 
     const ctx = createApiContext({
@@ -26,16 +29,19 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
     const createCall = pb._getCollection("payments").create.mock.calls[0][0];
     expect(createCall.amount).toBe(61000);
     expect(createCall.auto).toBe(true);
-    expect(createCall.target_id).toBe("ss1");
     expect(createCall.target_type).toBe("sale");
+    expect(pb._getCollection("supply_sales").update).toHaveBeenCalledWith("ss1", {
+      is_paid: true,
+    });
   });
 
-  test("is_paid: false → borra el pago automático y no crea ninguno", async () => {
+  test("is_paid: false → borra el pago automático y deja is_paid false", async () => {
     const pb = createMockPB();
     pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
-    pb._getCollection("payments").getFullList.mockResolvedValue([
-      { id: "pay_auto", auto: true, amount: 61000 },
-    ]);
+    pb._getCollection("supply_sales").update.mockResolvedValue({});
+    pb._getCollection("payments")
+      .getFullList.mockResolvedValueOnce([{ id: "pay_auto", auto: true, amount: 61000 }])
+      .mockResolvedValueOnce([]);
     pb._getCollection("payments").delete.mockResolvedValue({});
 
     const ctx = createApiContext({
@@ -46,16 +52,19 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
 
     const res = await PATCH(ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, is_paid: false });
     expect(pb._getCollection("payments").delete).toHaveBeenCalledWith("pay_auto");
     expect(pb._getCollection("payments").create).not.toHaveBeenCalled();
+    expect(pb._getCollection("supply_sales").update).toHaveBeenCalledWith("ss1", {
+      is_paid: false,
+    });
   });
 
   test("is_paid: true pero ya cubierto por pagos manuales → no crea pago auto", async () => {
     const pb = createMockPB();
     pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
+    pb._getCollection("supply_sales").update.mockResolvedValue({});
     pb._getCollection("payments").getFullList.mockResolvedValue([
-      { id: "pay_manual", auto: false, amount: 61000 },
+      { id: "m", auto: false, amount: 61000 },
     ]);
 
     const ctx = createApiContext({

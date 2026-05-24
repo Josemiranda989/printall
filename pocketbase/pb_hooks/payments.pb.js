@@ -32,10 +32,10 @@ onRecordAfterCreateSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'order' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;
@@ -62,10 +62,10 @@ onRecordAfterCreateSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'sale' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;
@@ -107,10 +107,10 @@ onRecordAfterUpdateSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'order' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;
@@ -136,10 +136,10 @@ onRecordAfterUpdateSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'sale' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;
@@ -183,10 +183,10 @@ onRecordAfterDeleteSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'order' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;
@@ -212,10 +212,10 @@ onRecordAfterDeleteSuccess((e) => {
         const all = e.app.findRecordsByFilter(
           "payments",
           "target_type = 'sale' && target_id = {:i}",
-          { i: targetId },
           "created",
           1000,
           0,
+          { i: targetId },
         );
         for (const p of all) {
           sum += Number(p.get("amount")) || 0;

@@ -148,19 +148,28 @@ export async function syncQuickPayment(
     await pb.collection("payments").delete(p.id);
   }
 
-  if (!isPaid) return;
+  // Si se marca pagado y falta saldo sobre los pagos manuales, registrar uno auto.
+  if (isPaid) {
+    const manualPaid = sumPayments(existing.filter((p) => !p.auto));
+    const saldo = total - manualPaid;
+    if (saldo > 0) {
+      await pb.collection("payments").create({
+        target_type: targetType,
+        target_id: targetId,
+        amount: saldo,
+        method: "otro",
+        paid_at: new Date().toISOString().slice(0, 10),
+        notes: "Registrado al marcar la venta como pagada",
+        auto: true,
+      });
+    }
+  }
 
-  const manualPaid = sumPayments(existing.filter((p) => !p.auto));
-  const saldo = total - manualPaid;
-  if (saldo <= 0) return; // ya cubierto por pagos manuales
-
-  await pb.collection("payments").create({
-    target_type: targetType,
-    target_id: targetId,
-    amount: saldo,
-    method: "otro",
-    paid_at: new Date().toISOString().slice(0, 10),
-    notes: "Registrado al marcar la venta como pagada",
-    auto: true,
-  });
+  // Setear is_paid explícitamente recalculando desde los pagos finales — no
+  // dependemos sólo del hook payments (que además corre del lado de PocketBase).
+  if (targetType === "sale") {
+    const finalPayments = await fetchPaymentsForTarget(pb, targetType, targetId);
+    const fullyPaid = total > 0 && sumPayments(finalPayments) >= total;
+    await pb.collection("supply_sales").update(targetId, { is_paid: fullyPaid });
+  }
 }
