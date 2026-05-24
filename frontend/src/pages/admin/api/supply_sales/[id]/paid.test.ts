@@ -7,10 +7,11 @@ import {
 import { PATCH } from "./paid";
 
 describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
-  test("is_paid: true → 200, update con is_paid true", async () => {
+  test("is_paid: true → registra un pago automático por el saldo", async () => {
     const pb = createMockPB();
-    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1" });
-    pb._getCollection("supply_sales").update.mockResolvedValue({});
+    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
+    pb._getCollection("payments").getFullList.mockResolvedValue([]);
+    pb._getCollection("payments").create.mockResolvedValue({});
 
     const ctx = createApiContext({
       params: { id: "ss1" },
@@ -20,18 +21,22 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
 
     const res = await PATCH(ctx);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ ok: true, is_paid: true });
+    expect(await res.json()).toEqual({ ok: true, is_paid: true });
 
-    const updateCall = pb._getCollection("supply_sales").update.mock.calls[0];
-    expect(updateCall[0]).toBe("ss1");
-    expect(updateCall[1]).toEqual({ is_paid: true });
+    const createCall = pb._getCollection("payments").create.mock.calls[0][0];
+    expect(createCall.amount).toBe(61000);
+    expect(createCall.auto).toBe(true);
+    expect(createCall.target_id).toBe("ss1");
+    expect(createCall.target_type).toBe("sale");
   });
 
-  test("is_paid: false → 200, update con is_paid false", async () => {
+  test("is_paid: false → borra el pago automático y no crea ninguno", async () => {
     const pb = createMockPB();
-    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1" });
-    pb._getCollection("supply_sales").update.mockResolvedValue({});
+    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
+    pb._getCollection("payments").getFullList.mockResolvedValue([
+      { id: "pay_auto", auto: true, amount: 61000 },
+    ]);
+    pb._getCollection("payments").delete.mockResolvedValue({});
 
     const ctx = createApiContext({
       params: { id: "ss1" },
@@ -41,11 +46,27 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
 
     const res = await PATCH(ctx);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ ok: true, is_paid: false });
+    expect(await res.json()).toEqual({ ok: true, is_paid: false });
+    expect(pb._getCollection("payments").delete).toHaveBeenCalledWith("pay_auto");
+    expect(pb._getCollection("payments").create).not.toHaveBeenCalled();
+  });
 
-    const updateCall = pb._getCollection("supply_sales").update.mock.calls[0];
-    expect(updateCall[1]).toEqual({ is_paid: false });
+  test("is_paid: true pero ya cubierto por pagos manuales → no crea pago auto", async () => {
+    const pb = createMockPB();
+    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
+    pb._getCollection("payments").getFullList.mockResolvedValue([
+      { id: "pay_manual", auto: false, amount: 61000 },
+    ]);
+
+    const ctx = createApiContext({
+      params: { id: "ss1" },
+      request: jsonRequest("http://test/api", "PATCH", { is_paid: true }),
+      locals: { adminPB: pb },
+    });
+
+    const res = await PATCH(ctx);
+    expect(res.status).toBe(200);
+    expect(pb._getCollection("payments").create).not.toHaveBeenCalled();
   });
 
   test("sin auth → 401", async () => {
@@ -54,9 +75,7 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
       request: jsonRequest("http://test/api", "PATCH", { is_paid: true }),
       locals: { adminPB: null },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(401);
+    expect((await PATCH(ctx)).status).toBe(401);
   });
 
   test("id vacío → 400", async () => {
@@ -66,9 +85,7 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
       request: jsonRequest("http://test/api", "PATCH", { is_paid: true }),
       locals: { adminPB: pb },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(400);
+    expect((await PATCH(ctx)).status).toBe(400);
   });
 
   test("JSON inválido → 400", async () => {
@@ -78,15 +95,8 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
       headers: { "Content-Type": "application/json" },
       body: "{ broken",
     });
-
-    const ctx = createApiContext({
-      params: { id: "ss1" },
-      request: req,
-      locals: { adminPB: pb },
-    });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(400);
+    const ctx = createApiContext({ params: { id: "ss1" }, request: req, locals: { adminPB: pb } });
+    expect((await PATCH(ctx)).status).toBe(400);
   });
 
   test("body sin is_paid → 422", async () => {
@@ -96,9 +106,7 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
       request: jsonRequest("http://test/api", "PATCH", {}),
       locals: { adminPB: pb },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(422);
+    expect((await PATCH(ctx)).status).toBe(422);
   });
 
   test("is_paid no booleano → 422", async () => {
@@ -108,38 +116,29 @@ describe("PATCH /admin/api/supply_sales/[id]/paid", () => {
       request: jsonRequest("http://test/api", "PATCH", { is_paid: "yes" }),
       locals: { adminPB: pb },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(422);
+    expect((await PATCH(ctx)).status).toBe(422);
   });
 
-  test("venta no existe → 404, sin update", async () => {
+  test("venta no existe → 404", async () => {
     const pb = createMockPB();
     pb._getCollection("supply_sales").getOne.mockRejectedValue(new Error("not found"));
-
     const ctx = createApiContext({
       params: { id: "nonexistent" },
       request: jsonRequest("http://test/api", "PATCH", { is_paid: true }),
       locals: { adminPB: pb },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(404);
-    expect(pb._getCollection("supply_sales").update).not.toHaveBeenCalled();
+    expect((await PATCH(ctx)).status).toBe(404);
   });
 
-  test("pb.update falla → 500", async () => {
+  test("falla al sincronizar el pago → 500", async () => {
     const pb = createMockPB();
-    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1" });
-    pb._getCollection("supply_sales").update.mockRejectedValue(new Error("db error"));
-
+    pb._getCollection("supply_sales").getOne.mockResolvedValue({ id: "ss1", total: 61000 });
+    pb._getCollection("payments").getFullList.mockRejectedValue(new Error("db error"));
     const ctx = createApiContext({
       params: { id: "ss1" },
       request: jsonRequest("http://test/api", "PATCH", { is_paid: true }),
       locals: { adminPB: pb },
     });
-
-    const res = await PATCH(ctx);
-    expect(res.status).toBe(500);
+    expect((await PATCH(ctx)).status).toBe(500);
   });
 });

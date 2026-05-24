@@ -25,6 +25,8 @@ export type Payment = {
   method: PaymentMethod;
   paid_at: string;
   notes: string;
+  /** true si lo generó el checkbox "Pagado" (vs un pago cargado a mano). */
+  auto?: boolean;
   created: string;
   updated: string;
 };
@@ -117,4 +119,48 @@ export async function fetchPaymentsForTarget(
     sort: "-paid_at,-created",
   });
   return records as unknown as Payment[];
+}
+
+/**
+ * Sincroniza el pago "rápido" (checkbox "Pagado") con los pagos detallados.
+ *
+ * - Al marcar pagado: borra cualquier pago automático previo y registra uno por
+ *   el saldo restante sobre los pagos manuales (si queda saldo).
+ * - Al desmarcar: borra el/los pago(s) automático(s); los manuales se conservan.
+ *
+ * No toca `is_paid`: el hook payments lo recalcula desde los pagos resultantes.
+ * Pensado para ventas de insumo, pero es genérico (order/sale).
+ */
+export async function syncQuickPayment(
+  pb: PocketBase,
+  opts: {
+    targetType: "order" | "sale";
+    targetId: string;
+    total: number;
+    isPaid: boolean;
+  },
+): Promise<void> {
+  const { targetType, targetId, total, isPaid } = opts;
+  const existing = await fetchPaymentsForTarget(pb, targetType, targetId);
+
+  // Quitar los pagos automáticos previos (queda sólo lo cargado a mano).
+  for (const p of existing.filter((p) => p.auto)) {
+    await pb.collection("payments").delete(p.id);
+  }
+
+  if (!isPaid) return;
+
+  const manualPaid = sumPayments(existing.filter((p) => !p.auto));
+  const saldo = total - manualPaid;
+  if (saldo <= 0) return; // ya cubierto por pagos manuales
+
+  await pb.collection("payments").create({
+    target_type: targetType,
+    target_id: targetId,
+    amount: saldo,
+    method: "otro",
+    paid_at: new Date().toISOString().slice(0, 10),
+    notes: "Registrado al marcar la venta como pagada",
+    auto: true,
+  });
 }

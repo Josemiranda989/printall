@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { validateSupplySalePaidPatch } from "../../../../../lib/admin-supply-sales";
+import { syncQuickPayment } from "../../../../../lib/admin-payments";
 import { mapPBErrorToString } from "../../../../../lib/admin-errors";
 
 function json(data: unknown, status = 200) {
@@ -41,14 +42,22 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
 
   const pb = locals.adminPB!;
 
+  let total = 0;
   try {
-    await pb.collection("supply_sales").getOne(id, { fields: "id" });
+    const sale = await pb.collection("supply_sales").getOne(id, { fields: "id,total" });
+    total = Number((sale as unknown as { total?: number }).total) || 0;
   } catch {
     return json({ ok: false, error: "Venta no encontrada." }, 404);
   }
 
+  // Sincroniza el pago automático; el hook payments recalcula is_paid.
   try {
-    await pb.collection("supply_sales").update(id, { is_paid: validation.is_paid });
+    await syncQuickPayment(pb, {
+      targetType: "sale",
+      targetId: id,
+      total,
+      isPaid: validation.is_paid,
+    });
   } catch (err: unknown) {
     return json(
       { ok: false, error: mapPBErrorToString(err, "Error al actualizar pago.") },

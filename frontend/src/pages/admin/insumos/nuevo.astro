@@ -8,6 +8,7 @@ import {
 } from "../../../lib/admin-supply-sales";
 import { fetchClientsForAutocomplete } from "../../../lib/admin-clients";
 import { mapPBErrorToFieldErrors } from "../../../lib/admin-errors";
+import { syncQuickPayment } from "../../../lib/admin-payments";
 import { supplySaleLinesTotal, type MaterialPrice } from "../../../lib/types";
 
 const pb = Astro.locals.adminPB!;
@@ -40,15 +41,15 @@ if (Astro.request.method === "POST") {
 
   if (Object.keys(errors).length === 0) {
     try {
+      const total = supplySaleLinesTotal(result.lines);
       const sale = await pb.collection("supply_sales").create({
         customer_name: result.header.customer_name,
         customer_whatsapp: result.header.customer_whatsapp,
         status: result.header.status,
-        is_paid: result.header.is_paid,
         sale_date: result.header.sale_date,
         delivery_date: result.header.delivery_date,
         notes: result.header.notes,
-        total: supplySaleLinesTotal(result.lines),
+        total,
       });
       for (const line of result.lines) {
         await pb.collection("supply_sale_items").create({
@@ -59,6 +60,13 @@ if (Astro.request.method === "POST") {
           color: line.color,
         });
       }
+      // Si se marcó "Pagado", registra el pago automático (deriva is_paid).
+      await syncQuickPayment(pb, {
+        targetType: "sale",
+        targetId: sale.id,
+        total,
+        isPaid: result.header.is_paid,
+      });
       const toastName = encodeURIComponent(result.header.customer_name || "sin nombre");
       return Astro.redirect(
         `/admin/insumos?toast=created&name=${toastName}&collection=supply_sales`,

@@ -10,7 +10,7 @@ import WhatsAppTemplateMenu from "../../../components/admin/WhatsAppTemplateMenu
 import PaymentsSection from "../../../components/admin/PaymentsSection.astro";
 import { fetchClientsForAutocomplete } from "../../../lib/admin-clients";
 import { fetchTemplatesFor, getSaleContext } from "../../../lib/admin-templates";
-import { fetchPaymentsForTarget } from "../../../lib/admin-payments";
+import { fetchPaymentsForTarget, syncQuickPayment } from "../../../lib/admin-payments";
 import { mapPBErrorToFieldErrors } from "../../../lib/admin-errors";
 import {
   supplySaleTotal,
@@ -93,15 +93,16 @@ if (Astro.request.method === "POST") {
 
     if (Object.keys(errors).length === 0) {
       try {
+        const newTotal = supplySaleLinesTotal(result.lines);
+        // is_paid no se setea acá: lo deriva el hook payments vía syncQuickPayment.
         await pb.collection("supply_sales").update(id, {
           customer_name: result.header.customer_name,
           customer_whatsapp: result.header.customer_whatsapp,
           status: result.header.status,
-          is_paid: result.header.is_paid,
           sale_date: result.header.sale_date,
           delivery_date: result.header.delivery_date,
           notes: result.header.notes,
-          total: supplySaleLinesTotal(result.lines),
+          total: newTotal,
         });
         // Sincronizar líneas: borrar las existentes y crear las nuevas (simple
         // y robusto para la cantidad de líneas de una venta).
@@ -118,6 +119,13 @@ if (Astro.request.method === "POST") {
             color: line.color,
           });
         }
+        // Sincroniza el pago automático con el checkbox "Pagado".
+        await syncQuickPayment(pb, {
+          targetType: "sale",
+          targetId: id,
+          total: newTotal,
+          isPaid: result.header.is_paid,
+        });
         const toastName = encodeURIComponent(record.customer_name || "sin nombre");
         return Astro.redirect(
           `/admin/insumos?toast=saved&name=${toastName}&collection=supply_sales`,
