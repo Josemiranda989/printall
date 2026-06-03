@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+@variant dark (&:where(.dark, .dark *));
+
+/* ─── Dark mode theme overrides ─── */
+.dark {
+  --color-surface: #111118;
+  --color-text: #f3f0eb;
+  --color-accent-soft: #1a0e04;
+  --color-brand: #d1d5db;
+}
