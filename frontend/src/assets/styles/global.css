@@ -25,5 +25,5 @@
 /* White cards → dark in dark mode. :where() keeps specificity low so
    explicit dark:bg-* classes from Tailwind can override. */
 .dark :where(.bg-white) {
-  background-color: var(--color-gray-800);
+  background-color: var(--color-gray-100);
 }
